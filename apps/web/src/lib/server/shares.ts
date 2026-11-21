@@ -19,11 +19,11 @@ const FILES_BUCKET = "files";
 export type PublicShare = {
   title: string;
   intro: string | null;
-  facts: { label: string; value: string; href?: string }[];
+  facts: { label: string; value: string; href?: string; type: string }[];
   texts: { label: string; value: string }[];
   images: { id: string; name: string; caption: string | null }[];
   documents: { id: string; name: string; mime: string | null; size: number | null }[];
-  brand: { name: string; logoUrl?: string; accentColor?: string; phone?: string; contactName?: string };
+  brand: { name: string; logoUrl?: string; accentColor?: string; secondaryColor?: string; phone?: string; contactName?: string };
 };
 
 async function liveShare(db: Db, token: string): Promise<Row | null> {
@@ -56,8 +56,8 @@ export async function getPublicShare(db: Db, token: string, opts: { countView?: 
     if (!value) continue;
     if (f.type === "long_text") texts.push({ label: f.label, value });
     else if (f.type === "url") {
-      if (/^https?:\/\//i.test(String(raw))) facts.push({ label: f.label, value: String(raw).replace(/^https?:\/\//i, ""), href: String(raw) });
-    } else facts.push({ label: f.label, value });
+      if (/^https?:\/\//i.test(String(raw))) facts.push({ label: f.label, value: String(raw).replace(/^https?:\/\//i, ""), href: String(raw), type: f.type });
+    } else facts.push({ label: f.label, value, type: f.type });
   }
 
   const ids: string[] = share.file_ids ?? [];
@@ -83,7 +83,7 @@ export async function getPublicShare(db: Db, token: string, opts: { countView?: 
     texts,
     images,
     documents,
-    brand: { name: org?.name ?? "", logoUrl: http(b.logoUrl), accentColor: hex(b.accentColor), phone: typeof b.phone === "string" ? b.phone : undefined, contactName: typeof b.contactName === "string" ? b.contactName : undefined },
+    brand: { name: org?.name ?? "", logoUrl: http(b.logoUrl), accentColor: hex(b.accentColor), secondaryColor: hex(b.secondaryColor), phone: typeof b.phone === "string" ? b.phone : undefined, contactName: typeof b.contactName === "string" ? b.contactName : undefined },
   };
 }
 

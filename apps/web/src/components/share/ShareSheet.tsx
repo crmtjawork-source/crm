@@ -239,6 +239,9 @@ export function ShareSheet({ record, type, onClose, onWhatsApp }: { record: CrmR
                   <label className="text-xs text-neutral-500">צבע ראשי
                     <input type="color" value={brand.accentColor ?? "#0f766e"} onChange={(e) => setBrand((b) => ({ ...b, accentColor: e.target.value }))} className="block h-9 w-16 mt-1" />
                   </label>
+                  <label className="text-xs text-neutral-500">צבע משני (כהה, לרקעים וכותרות)
+                    <input type="color" value={brand.secondaryColor ?? "#133a91"} onChange={(e) => setBrand((b) => ({ ...b, secondaryColor: e.target.value }))} className="block h-9 w-16 mt-1" />
+                  </label>
                   <label className="text-xs text-neutral-500">טלפון ליצירת קשר (כפתור וואטסאפ/חיוג)
                     <input value={brand.phone ?? ""} onChange={(e) => setBrand((b) => ({ ...b, phone: e.target.value }))} dir="ltr" className={input} />
                   </label>
