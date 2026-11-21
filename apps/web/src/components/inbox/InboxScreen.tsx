@@ -16,6 +16,7 @@ import { MessageBubble } from "@/components/inbox/MessageBubble";
 import { TemplateForm, type TemplateInput } from "@/components/inbox/TemplateForm";
 import { LeadPanel } from "@/components/inbox/LeadPanel";
 import { LeadStrip } from "@/components/inbox/LeadStrip";
+import { GroupMembersPanel } from "@/components/inbox/GroupMembersPanel";
 import { QuickReplies } from "@/components/inbox/QuickReplies";
 import { ScheduleSheet } from "@/components/inbox/ScheduleSheet";
 import { Sheet } from "@/components/ui/Sheet";
@@ -369,6 +370,15 @@ function Thread({
               {cardHidden ? "הצגת כרטיס ליד" : "הסתרת הכרטיס"}
             </button>
           </>
+        ) : conversation.isGroup ? (
+          <>
+            <button onClick={() => setPanelOpen(true)} className="lg:hidden text-xs px-2.5 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 shrink-0">
+              משתתפים
+            </button>
+            <button onClick={toggleCard} className="hidden lg:inline text-xs text-neutral-500 hover:underline shrink-0">
+              {cardHidden ? "הצגת המשתתפים" : "הסתרת המשתתפים"}
+            </button>
+          </>
         ) : (
           !conversation.isGroup && !conversation.externalThreadId.includes("@") && (
             <button onClick={makeLead} disabled={busy} className="text-xs px-2.5 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-900 shrink-0 disabled:opacity-50">
@@ -485,6 +495,16 @@ function Thread({
     {contact && panelOpen && (
       <Sheet title="כרטיס ליד" onClose={() => setPanelOpen(false)}>
         <LeadPanel contact={contact} />
+      </Sheet>
+    )}
+    {conversation.isGroup && !cardHidden && (
+      <aside className="hidden lg:block w-72 xl:w-80 2xl:w-96 shrink-0 border-s border-neutral-200 dark:border-neutral-800 overflow-y-auto p-3 bg-white dark:bg-neutral-950">
+        <GroupMembersPanel conversationId={conversation.id} />
+      </aside>
+    )}
+    {conversation.isGroup && panelOpen && (
+      <Sheet title="משתתפי הקבוצה" onClose={() => setPanelOpen(false)}>
+        <GroupMembersPanel conversationId={conversation.id} />
       </Sheet>
     )}
     {contact && scheduling && <ScheduleSheet contact={contact} channelId={conversation.channelId} initialText={text.startsWith("/") ? "" : text} onClose={() => setScheduling(false)} />}
