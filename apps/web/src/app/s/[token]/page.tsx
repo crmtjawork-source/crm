@@ -49,12 +49,13 @@ export default async function SharedRecordPage({ params }: PageProps<"/s/[token]
   // Split the shared fields: headline numbers, "what the property has" chips, the rest as detail rows.
   const highlights: typeof share.facts = [];
   for (const re of HIGHLIGHT_PRIORITY) {
+    if (highlights.length >= 4) break;
     const f = share.facts.find((x) => !highlights.includes(x) && !x.href && re.test(x.label) && !YES.test(x.value) && !NO.test(x.value));
     if (f) highlights.push(f);
   }
   const rest = share.facts.filter((f) => !highlights.includes(f));
   const amenities = rest.filter((f) => YES.test(f.value));
-  const details = rest.filter((f) => !YES.test(f.value) && !NO.test(f.value) && f.label !== share.title);
+  const details = rest.filter((f) => !YES.test(f.value) && !NO.test(f.value) && f.value !== share.title);
 
   const heading = "font-heebo font-extrabold tracking-tight";
   const bar = <span aria-hidden className="block h-1 w-12 rounded-full mt-3" style={{ backgroundColor: accent }} />;
@@ -92,7 +93,7 @@ export default async function SharedRecordPage({ params }: PageProps<"/s/[token]
                 נכס מוצג
               </span>
               <h1 className={`${heading} text-4xl sm:text-6xl text-white leading-[1.05]`}>{share.title}</h1>
-              {share.intro && <p className="mt-3 text-white/90 text-base sm:text-lg max-w-2xl line-clamp-2">{share.intro}</p>}
+              {share.intro && <p className="mt-3 text-white/90 text-base sm:text-lg max-w-2xl ">{share.intro}</p>}
             </div>
           </div>
         ) : (
@@ -124,8 +125,8 @@ export default async function SharedRecordPage({ params }: PageProps<"/s/[token]
       )}
 
       <div className="max-w-5xl mx-auto px-5 sm:px-10">
-        {/* Intro (full text) when the hero only shows two lines of it */}
-        {share.intro && (
+        {/* Intro under the title when there is no cover photo (with a photo it sits in the hero) */}
+        {share.intro && !cover && (
           <section className="pt-12 max-w-3xl">
             <p className="text-lg sm:text-xl leading-9 text-[#595959] whitespace-pre-wrap">{share.intro}</p>
           </section>
