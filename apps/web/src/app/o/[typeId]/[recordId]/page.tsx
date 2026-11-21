@@ -1,7 +1,7 @@
 "use client";
 
 import { confirmAction } from "@/lib/confirm";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -21,6 +21,37 @@ import type { CrmRecord, ObjectField, ObjectType } from "@/lib/types";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 const input = "w-full px-2 py-1.5 text-sm rounded-lg border border-neutral-200 dark:border-neutral-800 bg-transparent";
+
+// Stage / status bar. Long labels wrap onto two lines (never overlap their neighbours), the bar scrolls
+// sideways when there are many stages, and it opens scrolled to the current one.
+function StageBar({ options, current, onPick }: { options: { value: string; label: string; color?: string }[]; current: Value; onPick: (value: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const currentIdx = options.findIndex((x) => x.value === current);
+  useEffect(() => {
+    const el = ref.current?.querySelector<HTMLElement>('[data-active="true"]');
+    if (el && ref.current) ref.current.scrollLeft = el.offsetLeft - ref.current.clientWidth / 2 + el.clientWidth / 2;
+  }, [currentIdx]);
+  return (
+    <div ref={ref} className="flex overflow-x-auto mb-6 rounded-2xl bg-white dark:bg-neutral-900 border border-black/[.06] dark:border-white/10 shadow-sm">
+      {options.map((o, i) => {
+        const active = i === currentIdx;
+        const passed = currentIdx >= 0 && i < currentIdx;
+        return (
+          <button
+            key={o.value}
+            data-active={active}
+            onClick={() => onPick(o.value)}
+            className="flex-auto shrink-0 basis-28 max-w-44 px-3 py-2 text-xs leading-snug text-center border-e last:border-e-0 border-neutral-200 dark:border-neutral-800 transition-colors"
+            style={active ? { backgroundColor: o.color ?? "#2563eb", color: "white" } : passed ? { backgroundColor: `${o.color ?? "#2563eb"}22`, color: o.color ?? "#2563eb" } : undefined}
+            title={`מעבר ל"${o.label}"`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function RecordPage() {
   const { typeId, recordId } = useParams<{ typeId: string; recordId: string }>();
@@ -123,26 +154,7 @@ export default function RecordPage() {
         )}
       </div>
 
-      {stage && stage.options.length > 0 && (
-        <div className="flex overflow-x-auto mb-6 rounded-2xl bg-white dark:bg-neutral-900 border border-black/[.06] dark:border-white/10 shadow-sm">
-          {stage.options.map((o, i) => {
-            const currentIdx = stage.options.findIndex((x) => x.value === r.data[stage.key]);
-            const active = i === currentIdx;
-            const passed = currentIdx >= 0 && i < currentIdx;
-            return (
-              <button
-                key={o.value}
-                onClick={() => setStage(o.value)}
-                className="flex-1 min-w-28 px-3 py-2 text-xs whitespace-nowrap border-e last:border-e-0 border-neutral-200 dark:border-neutral-800 transition-colors"
-                style={active ? { backgroundColor: o.color, color: "white" } : passed ? { backgroundColor: `${o.color}22`, color: o.color } : undefined}
-                title={`מעבר ל"${o.label}"`}
-              >
-                {o.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {stage && stage.options.length > 0 && <StageBar options={stage.options} current={r.data[stage.key]} onPick={setStage} />}
       {error && <p className="text-sm text-red-500 mb-3">{error}</p>}
 
       <div className="grid lg:grid-cols-[1fr_340px] gap-6">
