@@ -25,6 +25,7 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
 
   const myLinkKey = role === "property" ? config.property.clientLinkKey : config.client.propertyLinkKey;
   const otherLinkKey = role === "property" ? config.client.propertyLinkKey : config.property.clientLinkKey;
@@ -85,6 +86,20 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
           </div>
         )}
         {error && <p className="text-xs text-red-500">{error}</p>}
+        <ManualPicker
+          label={role === "property" ? "שיוך לקוח ידנית" : "שיוך נכס ידנית"}
+          placeholder={role === "property" ? "חיפוש לקוח לפי שם או טלפון…" : "חיפוש נכס לפי שם, רחוב או עיר…"}
+          items={others ?? []}
+          loading={!others}
+          query={query}
+          setQuery={setQuery}
+          attachedId={attachedId}
+          busy={busy}
+          onPick={(o) => {
+            setQuery("");
+            link(o);
+          }}
+        />
         {!configured ? (
           <p className="text-xs text-neutral-400">ההתאמה עוד לא הוגדרה (מחיר, שכירות ויכולת תזרים). אפשר להגדיר ב־הגדרות ← התאמת לקוחות לנכסים.</p>
         ) : excluded ? (
@@ -104,6 +119,44 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
         {suggestions && "excludedCount" in suggestions && suggestions.excludedCount > 0 && <p className="text-[11px] text-neutral-400">{suggestions.excludedCount} נכסים בתהליך רכישה / נמכרו ולא מוצעים.</p>}
       </div>
     </section>
+  );
+}
+
+// Search the whole list of the other object and attach with one click — works even when the formula has
+// no data for it (missing price / rent / capacity) or the property is excluded from suggestions.
+function ManualPicker({ label, placeholder, items, loading, query, setQuery, attachedId, busy, onPick }: { label: string; placeholder: string; items: CrmRecord[]; loading: boolean; query: string; setQuery: (q: string) => void; attachedId: string; busy: string; onPick: (o: CrmRecord) => void }) {
+  const q = query.trim().toLowerCase();
+  const results = useMemo(() => {
+    const hay = (r: CrmRecord) => `${r.title ?? ""} ${Object.values(r.data ?? {}).filter((v) => typeof v === "string" || typeof v === "number").join(" ")}`.toLowerCase();
+    const list = q ? items.filter((r) => hay(r).includes(q)) : items;
+    return list.filter((r) => r.id !== attachedId).slice(0, 12);
+  }, [items, q, attachedId]);
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs font-semibold text-neutral-500">{label}</p>
+      <input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={loading ? "טוען רשימה…" : placeholder}
+        className="w-full px-2 py-1.5 text-sm rounded-lg border border-neutral-200 dark:border-neutral-800 bg-transparent"
+      />
+      {q && (
+        <ul className="max-h-56 overflow-y-auto rounded-lg border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-100 dark:divide-neutral-800">
+          {results.length === 0 ? (
+            <li className="px-2 py-2 text-xs text-neutral-400">לא נמצאו תוצאות</li>
+          ) : (
+            results.map((o) => (
+              <li key={o.id} className="flex items-center gap-2 px-2 py-1.5 text-sm">
+                <span className="truncate">{o.title || "ללא שם"}</span>
+                <button onClick={() => onPick(o)} disabled={busy === o.id} className="ms-auto px-2 py-0.5 text-xs rounded-md bg-tint text-white disabled:opacity-40 shrink-0">
+                  הצמד
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
   );
 }
 
