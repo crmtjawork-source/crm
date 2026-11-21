@@ -12,6 +12,7 @@ import { deleteRecord, mapRecord, recordTitles, updateRecord } from "@/lib/useRe
 import { FieldValue } from "@/components/objects/FieldValue";
 import { FieldInput } from "@/components/objects/FieldInput";
 import { MatchPanel } from "@/components/objects/MatchPanel";
+import { useMatchingConfig } from "@/lib/useMatchingConfig";
 import { NewRecordSheet } from "@/components/objects/NewRecordSheet";
 import { LeadCalls } from "@/components/leads/LeadCalls";
 import { FilesSection } from "@/components/FilesSection";
@@ -210,7 +211,10 @@ export default function RecordPage() {
 // Records of other types that point at this one (e.g. clients of a property).
 function RelatedRecords({ type, record }: { type: ObjectType; record: CrmRecord }) {
   const { objectTypes } = useStore();
-  const links = objectTypes.flatMap((t) => t.fields.filter((f) => f.type === "relation" && f.relationTypeId === type.id).map((f) => ({ t, f })));
+  const { config } = useMatchingConfig();
+  // The attach fields (client ↔ property) are managed by the attach panel above, so they are not repeated here.
+  const attachKeys = new Set([config.property.clientLinkKey, config.client.propertyLinkKey].filter(Boolean));
+  const links = objectTypes.flatMap((t) => t.fields.filter((f) => f.type === "relation" && f.relationTypeId === type.id && !attachKeys.has(f.key)).map((f) => ({ t, f })));
   const [rows, setRows] = useState<Record<string, CrmRecord[]>>({});
   const [adding, setAdding] = useState<{ t: ObjectType; f: ObjectField } | null>(null);
 
@@ -231,9 +235,12 @@ function RelatedRecords({ type, record }: { type: ObjectType; record: CrmRecord 
               {t.icon} {t.name} {f.label !== type.singular && <span className="font-normal">({f.label})</span>}
             </h2>
             <button onClick={() => setAdding({ t, f })} className="text-xs px-2 py-1 rounded-lg border border-neutral-200 dark:border-neutral-800">
-              + {t.singular}
+              יצירת {t.singular} חדש
             </button>
           </div>
+          <p className="text-[11px] text-neutral-400 -mt-1 mb-2">
+            {t.name} שהשדה ״{f.label}״ שלהם הוא {type.singular} זה
+          </p>
           {(rows[f.id] ?? []).length === 0 ? (
             <p className="text-xs text-neutral-400">אין.</p>
           ) : (

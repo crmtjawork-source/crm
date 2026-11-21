@@ -36,10 +36,31 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
     if (attachedId) recordTitles([attachedId]).then(setTitles);
   }, [attachedId]);
 
+  // What can be attached: not already attached to someone else, and (for properties) not in an excluded status
+  // such as "in purchase" / "sold". The record already attached to this one is always kept in the list.
+  const { available, hiddenTaken, hiddenExcluded } = useMemo(() => {
+    const out: CrmRecord[] = [];
+    let taken = 0;
+    let excl = 0;
+    for (const o of others ?? []) {
+      const back = otherLinkKey ? String(o.data[otherLinkKey] ?? "") : "";
+      if (back && back !== record.id) {
+        taken++;
+        continue;
+      }
+      if (role === "client" && isExcluded(config, propType, o)) {
+        excl++;
+        continue;
+      }
+      out.push(o);
+    }
+    return { available: out, hiddenTaken: taken, hiddenExcluded: excl };
+  }, [others, otherLinkKey, record.id, role, config, propType]);
+
   const suggestions = useMemo(() => {
     if (!role || !others || !configured) return null;
-    return role === "property" ? suggestClients(config, propType, record, others) : suggestProperties(config, propType, record, others);
-  }, [role, others, configured, config, propType, record]);
+    return role === "property" ? suggestClients(config, propType, record, available) : suggestProperties(config, propType, record, available);
+  }, [role, others, available, configured, config, propType, record]);
 
   if (!ready || !role || !otherType) return null;
   const excluded = role === "property" && isExcluded(config, propType, record);
@@ -53,11 +74,11 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
       const updated = await updateRecord(type, record, { [myLinkKey]: other ? other.id : null });
       // Mirror the link on the other side so both cards show it.
       if (otherLinkKey) {
-        if (other) await updateRecord(otherType!, other, { [otherLinkKey]: record.id });
-        else if (prevId) {
+        if (prevId && prevId !== other?.id) {
           const prev = (others ?? []).find((o) => o.id === prevId);
           if (prev && prev.data[otherLinkKey] === record.id) await updateRecord(otherType!, prev, { [otherLinkKey]: null });
         }
+        if (other) await updateRecord(otherType!, other, { [otherLinkKey]: record.id });
       }
       onChanged(updated);
     } catch (e) {
@@ -72,11 +93,11 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
 
   return (
     <section>
-      <h2 className="text-sm font-semibold text-neutral-500 mb-2">{role === "property" ? "התאמת לקוחות" : "נכסים מתאימים"}</h2>
+      <h2 className="text-sm font-semibold text-neutral-500 mb-2">{role === "property" ? "הצמדת לקוח" : "הצמדת נכס"}</h2>
       <div className={`${card} p-4 space-y-3`}>
         {attachedId && (
           <div className="flex items-center gap-2 text-sm">
-            <span className="text-neutral-500">{role === "property" ? "מוצמד ללקוח:" : "נכס מוצמד:"}</span>
+            <span className="text-neutral-500">{role === "property" ? "הלקוח המוצמד:" : "הנכס המוצמד:"}</span>
             <Link href={`/o/${otherType.id}/${attachedId}`} className="font-medium text-sky-600 dark:text-sky-400 hover:underline">
               {attachedTitle || "פתיחה"}
             </Link>
@@ -87,9 +108,10 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
         )}
         {error && <p className="text-xs text-red-500">{error}</p>}
         <ManualPicker
-          label={role === "property" ? "שיוך לקוח ידנית" : "שיוך נכס ידנית"}
+          label={role === "property" ? "כל הלקוחות הפנויים" : "כל הנכסים הפנויים להצמדה"}
           placeholder={role === "property" ? "חיפוש לקוח לפי שם או טלפון…" : "חיפוש נכס לפי שם, רחוב או עיר…"}
-          items={others ?? []}
+          note={[hiddenTaken ? `${hiddenTaken} ${role === "property" ? "לקוחות" : "נכסים"} לא מוצגים כי כבר מוצמדים ל${role === "property" ? "נכס" : "לקוח"} אחר` : "", hiddenExcluded ? `${hiddenExcluded} נכסים בתהליך רכישה / נמכרו` : ""].filter(Boolean).join(" · ")}
+          items={available}
           loading={!others}
           query={query}
           setQuery={setQuery}
@@ -124,12 +146,12 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
 
 // Search the whole list of the other object and attach with one click — works even when the formula has
 // no data for it (missing price / rent / capacity) or the property is excluded from suggestions.
-function ManualPicker({ label, placeholder, items, loading, query, setQuery, attachedId, busy, onPick }: { label: string; placeholder: string; items: CrmRecord[]; loading: boolean; query: string; setQuery: (q: string) => void; attachedId: string; busy: string; onPick: (o: CrmRecord) => void }) {
+function ManualPicker({ label, placeholder, note, items, loading, query, setQuery, attachedId, busy, onPick }: { label: string; placeholder: string; note: string; items: CrmRecord[]; loading: boolean; query: string; setQuery: (q: string) => void; attachedId: string; busy: string; onPick: (o: CrmRecord) => void }) {
   const q = query.trim().toLowerCase();
   const results = useMemo(() => {
     const hay = (r: CrmRecord) => `${r.title ?? ""} ${Object.values(r.data ?? {}).filter((v) => typeof v === "string" || typeof v === "number").join(" ")}`.toLowerCase();
     const list = q ? items.filter((r) => hay(r).includes(q)) : items;
-    return list.filter((r) => r.id !== attachedId).slice(0, 12);
+    return list.filter((r) => r.id !== attachedId).slice(0, q ? 30 : 15);
   }, [items, q, attachedId]);
   return (
     <div className="space-y-1.5">
@@ -140,10 +162,11 @@ function ManualPicker({ label, placeholder, items, loading, query, setQuery, att
         placeholder={loading ? "טוען רשימה…" : placeholder}
         className="w-full px-2 py-1.5 text-sm rounded-lg border border-neutral-200 dark:border-neutral-800 bg-transparent"
       />
-      {q && (
-        <ul className="max-h-56 overflow-y-auto rounded-lg border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-100 dark:divide-neutral-800">
+      {note && <p className="text-[11px] text-neutral-400">{note}</p>}
+      {(
+        <ul className="max-h-64 overflow-y-auto rounded-lg border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-100 dark:divide-neutral-800">
           {results.length === 0 ? (
-            <li className="px-2 py-2 text-xs text-neutral-400">לא נמצאו תוצאות</li>
+            <li className="px-2 py-2 text-xs text-neutral-400">{loading ? "טוען…" : "אין רשומות פנויות"}</li>
           ) : (
             results.map((o) => (
               <li key={o.id} className="flex items-center gap-2 px-2 py-1.5 text-sm">
