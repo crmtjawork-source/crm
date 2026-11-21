@@ -93,7 +93,7 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
 
   return (
     <section>
-      <h2 className="text-sm font-semibold text-neutral-500 mb-2">{role === "property" ? "הצמדת לקוח" : "הצמדת נכס"}</h2>
+      <h2 className="text-sm font-semibold text-neutral-500 mb-2">{role === "property" ? "התאמת לקוחות והצמדה" : "התאמת נכסים והצמדה"}</h2>
       <div className={`${card} p-4 space-y-3`}>
         {attachedId && (
           <div className="flex items-center gap-2 text-sm">
@@ -107,21 +107,7 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
           </div>
         )}
         {error && <p className="text-xs text-red-500">{error}</p>}
-        <ManualPicker
-          label={role === "property" ? "כל הלקוחות הפנויים" : "כל הנכסים הפנויים להצמדה"}
-          placeholder={role === "property" ? "חיפוש לקוח לפי שם או טלפון…" : "חיפוש נכס לפי שם, רחוב או עיר…"}
-          note={[hiddenTaken ? `${hiddenTaken} ${role === "property" ? "לקוחות" : "נכסים"} לא מוצגים כי כבר מוצמדים ל${role === "property" ? "נכס" : "לקוח"} אחר` : "", hiddenExcluded ? `${hiddenExcluded} נכסים בתהליך רכישה / נמכרו` : ""].filter(Boolean).join(" · ")}
-          items={available}
-          loading={!others}
-          query={query}
-          setQuery={setQuery}
-          attachedId={attachedId}
-          busy={busy}
-          onPick={(o) => {
-            setQuery("");
-            link(o);
-          }}
-        />
+        <p className="text-xs font-semibold text-neutral-500">{role === "property" ? "לקוחות מומלצים לנכס הזה" : "נכסים מומלצים ללקוח הזה"}</p>
         {!configured ? (
           <p className="text-xs text-neutral-400">ההתאמה עוד לא הוגדרה (מחיר, שכירות ויכולת תזרים). אפשר להגדיר ב־הגדרות ← התאמת לקוחות לנכסים.</p>
         ) : excluded ? (
@@ -139,6 +125,21 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
         )}
         {suggestions && suggestions.results.length > 0 && suggestions.skipped > 0 && <p className="text-[11px] text-neutral-400">{suggestions.skipped} רשומות לא נבדקו כי חסרים בהן נתונים.</p>}
         {suggestions && "excludedCount" in suggestions && suggestions.excludedCount > 0 && <p className="text-[11px] text-neutral-400">{suggestions.excludedCount} נכסים בתהליך רכישה / נמכרו ולא מוצעים.</p>}
+        <ManualPicker
+          label={role === "property" ? "כל הלקוחות הפנויים" : "כל הנכסים הפנויים להצמדה"}
+          placeholder={role === "property" ? "חיפוש לקוח לפי שם או טלפון…" : "חיפוש נכס לפי שם, רחוב או עיר…"}
+          note={[hiddenTaken ? `${hiddenTaken} ${role === "property" ? "לקוחות" : "נכסים"} לא מוצגים כי כבר מוצמדים ל${role === "property" ? "נכס" : "לקוח"} אחר` : "", hiddenExcluded ? `${hiddenExcluded} נכסים בתהליך רכישה / נמכרו` : ""].filter(Boolean).join(" · ")}
+          items={available}
+          loading={!others}
+          query={query}
+          setQuery={setQuery}
+          attachedId={attachedId}
+          busy={busy}
+          onPick={(o) => {
+            setQuery("");
+            link(o);
+          }}
+        />
       </div>
     </section>
   );

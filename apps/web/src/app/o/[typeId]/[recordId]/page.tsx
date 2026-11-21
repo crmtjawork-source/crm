@@ -214,7 +214,9 @@ function RelatedRecords({ type, record }: { type: ObjectType; record: CrmRecord 
   const { config } = useMatchingConfig();
   // The attach fields (client ↔ property) are managed by the attach panel above, so they are not repeated here.
   const attachKeys = new Set([config.property.clientLinkKey, config.client.propertyLinkKey].filter(Boolean));
-  const links = objectTypes.flatMap((t) => t.fields.filter((f) => f.type === "relation" && f.relationTypeId === type.id && !attachKeys.has(f.key)).map((f) => ({ t, f })));
+  // On a client's page, properties (owned by / linked to the client) are handled by the attach panel only.
+  const hideTypeId = type.id === config.clientTypeId ? config.propertyTypeId : undefined;
+  const links = objectTypes.filter((t) => t.id !== hideTypeId).flatMap((t) => t.fields.filter((f) => f.type === "relation" && f.relationTypeId === type.id && !attachKeys.has(f.key)).map((f) => ({ t, f })));
   const [rows, setRows] = useState<Record<string, CrmRecord[]>>({});
   const [adding, setAdding] = useState<{ t: ObjectType; f: ObjectField } | null>(null);
 
