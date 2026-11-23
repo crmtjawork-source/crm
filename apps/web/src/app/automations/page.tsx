@@ -327,6 +327,7 @@ export default function AutomationsPage() {
             onToggle={() => setExpandedId(expandedId === a.id ? null : a.id)}
             onToggleActive={() => updateAutomation(a.id, { active: !a.active })}
             onToggleStopOnReply={() => updateAutomation(a.id, { stopOnReply: !a.stopOnReply })}
+            onToggleConfirm={() => updateAutomation(a.id, { confirmBeforeSend: !a.confirmBeforeSend })}
             onDelete={() => deleteAutomation(a.id)}
           />
         ))}
@@ -399,6 +400,7 @@ function AutomationRow({
   onToggle,
   onToggleActive,
   onToggleStopOnReply,
+  onToggleConfirm,
   onDelete,
 }: {
   automation: Automation;
@@ -406,6 +408,7 @@ function AutomationRow({
   onToggle: () => void;
   onToggleActive: () => void;
   onToggleStopOnReply: () => void;
+  onToggleConfirm: () => void;
   onDelete: () => void;
 }) {
   const { pipelines, channels, automationRuns, messageTemplates, objectTypes, leadStatuses, members, addAutomationStep, removeAutomationStep } = useStore();
@@ -504,6 +507,12 @@ function AutomationRow({
           </p>
         </button>
         <div className="flex items-center gap-3 text-xs shrink-0">
+          {(automation.trigger.type === "status_changed" || automation.trigger.type === "stage_change") && (
+            <label className="flex items-center gap-1" title="כשאתה מעביר ליד לסטטוס או לשלב, ההודעה נפתחת מוכנה לקריאה, עריכה ושליחה. כבוי: ההודעה יוצאת מיד, בלי לשאול">
+              <Switch checked={automation.confirmBeforeSend} onChange={() => onToggleConfirm()} />
+              אישור לפני שליחה
+            </label>
+          )}
           <label className="flex items-center gap-1" title="ליד שעונה בוואטסאפ יוצא מהרצף ולא יקבל את ההודעות הבאות">
             <Switch checked={automation.stopOnReply} onChange={() => onToggleStopOnReply()} />
             עצירה כשהליד עונה

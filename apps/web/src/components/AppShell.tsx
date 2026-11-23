@@ -1,5 +1,6 @@
 "use client";
 
+import { AutomationDraft } from "@/components/leads/AutomationDraft";
 import { useState } from "react";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import Link from "next/link";
@@ -249,6 +250,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <NewLeadsBanner />
             <GateDialog />
             {children}
+            <AutomationDraft />
           </>
         )}
       </div>

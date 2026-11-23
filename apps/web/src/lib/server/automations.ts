@@ -19,7 +19,11 @@ export type TriggerType =
   | "payment_due";
 // source: where the lead came from, matched against automations.trigger_source
 // (e.g. "meta_lead_ads"). Leads created by hand or by import pass none.
-export type TriggerCtx = { pipelineId?: string; stageId?: string; tag?: string; source?: string; status?: string; value?: string; vars?: Record<string, string> };
+// A message an automation holds back until an agent approves it (the browser shows it ready to read / edit / send).
+export type Draft = { contactId: string; automationName: string; templateId?: string; text?: string };
+// ui + drafts: the trigger was started by a person in the browser, so "confirm before send" automations
+// collect their message into `drafts` instead of sending it.
+export type TriggerCtx = { pipelineId?: string; stageId?: string; tag?: string; source?: string; status?: string; value?: string; vars?: Record<string, string>; ui?: boolean; drafts?: Draft[] };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
@@ -117,7 +121,7 @@ export async function triggerAutomations(
       .single();
     if (!run) continue;
     runIds.push(run.id);
-    await executeRun(db, run.id);
+    await executeRun(db, run.id, ctx.ui ? { drafts: ctx.drafts ?? [] } : undefined);
   }
   return runIds;
 }
@@ -305,7 +309,7 @@ async function executeStep(
   step: Row,
   contact: Row | null,
   rec: RecordCtx | null,
-  where: { runId: string; position: number; vars?: Record<string, string> | null }
+  where: { runId: string; position: number; vars?: Record<string, string> | null; approval?: { drafts: Draft[] } }
 ): Promise<{ entry: string; contact: Row | null }> {
   // {{payment_description}} {{payment_amount}} {{payment_date}} {{payment_days}} in payment_due automations.
   const withVars = (t: string) => (where.vars ? t.replace(/\{\{\s*(payment_\w+)\s*\}\}/g, (_m, k: string) => where.vars?.[k] ?? "") : t);
@@ -393,6 +397,16 @@ async function executeStep(
       return { entry: `הועבר לשלב "${stage.name}"`, contact };
     }
     case "send_message": {
+      // Started by a person and set to ask first: hand the message to the browser instead of sending it.
+      if (automation.confirm_before_send && where.approval && !step.template_name) {
+        where.approval.drafts.push({
+          contactId: contact.id,
+          automationName: automation.name,
+          templateId: step.message_template_id ?? undefined,
+          text: step.message_template_id ? undefined : fill(step.message ?? ""),
+        });
+        return { entry: "⏳ ההודעה ממתינה לאישור הנציג", contact };
+      }
       const defaults = await loadAutomationDefaults(db, automation.org_id);
       const policy = stepPolicy(step, defaults);
       try {
@@ -429,7 +443,7 @@ async function executeStep(
   }
 }
 
-export async function executeRun(db: Db, runId: string): Promise<void> {
+export async function executeRun(db: Db, runId: string, approval?: { drafts: Draft[] }): Promise<void> {
   const { data: run } = await db.from("automation_runs").select("*").eq("id", runId).single();
   if (!run || run.status !== "running") return;
 
@@ -498,7 +512,7 @@ export async function executeRun(db: Db, runId: string): Promise<void> {
       await logBatch();
       return;
     }
-    const result = await executeStep(db, automation, step, contact, rec, { runId, position, vars: run.vars as Record<string, string> | null });
+    const result = await executeStep(db, automation, step, contact, rec, { runId, position, vars: run.vars as Record<string, string> | null, approval });
     contact = result.contact;
     log.push(result.entry);
     executedNow.push(result.entry);

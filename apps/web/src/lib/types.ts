@@ -197,6 +197,7 @@ export type Automation = {
   name: string;
   active: boolean;
   stopOnReply: boolean;
+  confirmBeforeSend: boolean; // status / stage triggers started by an agent: show the message for approval instead of sending
   trigger: AutomationTrigger;
   steps: AutomationStep[];
   createdAt: string;

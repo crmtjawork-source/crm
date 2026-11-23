@@ -1,6 +1,6 @@
 import { errorResponse, HttpError, requireUser } from "@/lib/server/auth";
 import { supabaseAdmin } from "@/lib/server/supabaseAdmin";
-import { triggerAutomations, type TriggerType } from "@/lib/server/automations";
+import { triggerAutomations, type Draft, type TriggerType } from "@/lib/server/automations";
 
 const TYPES: TriggerType[] = ["new_contact", "stage_change", "tag_added", "status_changed"];
 
@@ -23,8 +23,9 @@ export async function POST(request: Request) {
 
     const db = supabaseAdmin();
     const since = new Date(Date.now() - 5_000).toISOString();
-    const runIds = await triggerAutomations(db, contact.org_id, body.type, contact.id, body.ctx ?? {});
-    if (runIds.length === 0) return Response.json({ contact: null, activities: [], notifications: [], runs: [] });
+    const drafts: Draft[] = [];
+    const runIds = await triggerAutomations(db, contact.org_id, body.type, contact.id, { ...(body.ctx ?? {}), ui: true, drafts });
+    if (runIds.length === 0) return Response.json({ contact: null, activities: [], notifications: [], runs: [], drafts: [] });
 
     const [contactRes, activitiesRes, notificationsRes, runsRes] = await Promise.all([
       db.from("contacts").select("*").eq("id", contact.id).single(),
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
       activities: activitiesRes.data ?? [],
       notifications: notificationsRes.data ?? [],
       runs: runsRes.data ?? [],
+      drafts,
     });
   } catch (err) {
     return errorResponse(err);

@@ -35,14 +35,15 @@ export function useLeadActions(contact: Contact, { openMeeting = false } = {}) {
   const templateForStatus = (status: string | undefined, level: number) =>
     (status && messageTemplates.find((t) => t.name === status)?.id) || templateFor(`no_answer_${Math.min(level, 4)}`);
 
-  // An active automation on entering this stage sends the message itself.
-  function stageAutomated(stageName: string): boolean {
+  // An active automation on entering this stage sends the message itself (or, set to ask first, opens it for approval).
+  function stageAutomation(stageName: string) {
     const opp = opportunities.find((o) => o.contactId === contact.id && o.status === "open");
     const stage = pipelines.find((p) => p.id === opp?.pipelineId)?.stages.find((st) => stageNameMatches(st.name, stageName));
-    return Boolean(
-      stage && automations.some((a) => a.active && a.trigger.type === "stage_change" && a.trigger.stageId === stage.id && a.steps.some((st) => st.type === "send_message"))
-    );
+    return stage ? automations.find((a) => a.active && a.trigger.type === "stage_change" && a.trigger.stageId === stage.id && a.steps.some((st) => st.type === "send_message")) : undefined;
   }
+  const statusAutomation = (status: string) => automations.find((a) => a.active && a.trigger.type === "status_changed" && a.trigger.status === status && a.steps.some((st) => st.type === "send_message"));
+  const stageAutomated = (stageName: string) => Boolean(stageAutomation(stageName));
+  const sentNotice = (a: { confirmBeforeSend: boolean } | undefined, sent: string) => (a?.confirmBeforeSend ? "ההודעה מוכנה לאישור" : sent);
 
   async function moveTo(stageName: string, onlyFromFirst = false): Promise<boolean> {
     const opp = opportunities.find((o) => o.contactId === contact.id && o.status === "open");
@@ -97,7 +98,7 @@ export function useLeadActions(contact: Contact, { openMeeting = false } = {}) {
         automations.some((a) => a.active && a.trigger.type === "status_changed" && a.trigger.status === statusName && a.steps.some((st) => st.type === "send_message"))) ||
       (movedNow && stageAutomated(STAGE_FOR.noAnswer));
     if (automated) {
-      setNotice({ ok: true, text: statusName ? `הסטטוס עודכן ל"${statusName}" — ההודעה נשלחת באוטומציה` : 'הליד עבר לשלב "ללא מענה" — ההודעה נשלחת באוטומציה' });
+      setNotice({ ok: true, text: statusName ? `הסטטוס עודכן ל"${statusName}" — ${sentNotice(statusAutomation(statusName), "ההודעה נשלחת באוטומציה")}` : `הליד עבר לשלב "ללא מענה" — ${sentNotice(stageAutomation(STAGE_FOR.noAnswer), "ההודעה נשלחת באוטומציה")}` });
       return;
     }
     await deliver(templateForStatus(statusName, level));
@@ -113,7 +114,7 @@ export function useLeadActions(contact: Contact, { openMeeting = false } = {}) {
     await addNote(contact.id, `📵 ללא מענה — ${statusName} (ניסיון ${attempt})${agentName ? ` · ${agentName}` : ""}`);
     const automated = automations.some((a) => a.active && a.trigger.type === "status_changed" && a.trigger.status === statusName && a.steps.some((st) => st.type === "send_message"));
     if (automated) {
-      setNotice({ ok: true, text: `הסטטוס עודכן ל"${statusName}" — ההודעה נשלחת באוטומציה` });
+      setNotice({ ok: true, text: `הסטטוס עודכן ל"${statusName}" — ${sentNotice(statusAutomation(statusName), "ההודעה נשלחת באוטומציה")}` });
       return;
     }
     await deliver(templateForStatus(statusName, level));
@@ -121,7 +122,7 @@ export function useLeadActions(contact: Contact, { openMeeting = false } = {}) {
 
   async function afterMeeting({ moved = false } = {}) {
     if ((moved || (await moveTo(STAGE_FOR.afterMeeting))) && stageAutomated(STAGE_FOR.afterMeeting)) {
-      setNotice({ ok: true, text: "הליד עבר ל\"אחרי פגישה\" — ההודעה נשלחת באוטומציה" });
+      setNotice({ ok: true, text: `הליד עבר ל"אחרי פגישה" — ${sentNotice(stageAutomation(STAGE_FOR.afterMeeting), "ההודעה נשלחת באוטומציה")}` });
       return;
     }
     await deliver(templateFor("after_meeting"));
@@ -144,7 +145,7 @@ export function useLeadActions(contact: Contact, { openMeeting = false } = {}) {
             setScheduling(null);
             // Automations send from the agent's WhatsApp or the business number.
             if ((moved || (await moveTo(STAGE_FOR.meeting))) && stageAutomated(STAGE_FOR.meeting)) {
-              setNotice({ ok: true, text: "הפגישה נקבעה — אישור הפגישה נשלח באוטומציה" });
+              setNotice({ ok: true, text: `הפגישה נקבעה — ${sentNotice(stageAutomation(STAGE_FOR.meeting), "אישור הפגישה נשלח באוטומציה")}` });
               return;
             }
             await deliver(templateFor(online ? "meeting_online" : "meeting_office"), appointment);

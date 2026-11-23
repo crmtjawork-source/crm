@@ -88,6 +88,7 @@ type State = {
   objectCategories: ObjectCategory[];
   roles: Role[];
   // Business settings (organizations row).
+  pendingDrafts: { contactId: string; automationName: string; templateId?: string; text?: string }[]; // automation messages waiting for the agent to approve
   meetingReminders: boolean;
   afterMeetingChannelId?: string; // the number "after meeting" messages are always sent from
   mergeRepeatLeads: boolean;
@@ -128,6 +129,7 @@ const emptyState: State = {
   roles: [],
   meetingReminders: false,
   mergeRepeatLeads: true,
+  pendingDrafts: [],
 };
 
 type ContactPatch = Partial<Pick<Contact, "name" | "phone" | "email" | "source" | "ownerEmail" | "campaignId" | "noAnswerCount">>;
@@ -202,7 +204,7 @@ type Store = State & {
   removeMember: (id: string) => Promise<void>;
 
   addAutomation: (a: { name: string; trigger: Automation["trigger"] }) => Promise<Automation>;
-  updateAutomation: (id: string, patch: Partial<Pick<Automation, "name" | "trigger" | "active" | "stopOnReply">>) => Promise<void>;
+  updateAutomation: (id: string, patch: Partial<Pick<Automation, "name" | "trigger" | "active" | "stopOnReply" | "confirmBeforeSend">>) => Promise<void>;
   deleteAutomation: (id: string) => Promise<void>;
   addAutomationStep: (automationId: string, step: Omit<AutomationStep, "id">) => Promise<void>;
   removeAutomationStep: (automationId: string, stepId: string) => Promise<void>;
@@ -254,6 +256,7 @@ type Store = State & {
   loadDocumentViews: (documentId: string) => Promise<DocumentView[]>;
   setMeetingReminders: (on: boolean) => Promise<void>;
   setAfterMeetingChannel: (channelId: string | null) => Promise<void>;
+  dismissDraft: () => void;
   setMergeRepeatLeads: (on: boolean) => Promise<void>;
   setCompanySignature: (sig: CompanySignature | null) => Promise<void>;
   setLostReasons: (reasons: string[]) => Promise<void>;
@@ -610,6 +613,7 @@ function mapAutomation(r: Row, stepRows: Row[]): Automation {
     name: r.name,
     active: r.active,
     stopOnReply: r.stop_on_reply ?? true,
+    confirmBeforeSend: r.confirm_before_send ?? false,
     trigger: {
       type: r.trigger_type,
       pipelineId: r.trigger_pipeline_id ?? undefined,
@@ -699,7 +703,7 @@ function mergeById<T extends { id: string }>(list: T[], items: T[]): T[] {
   return items.reduce(upsertById, list);
 }
 
-type TriggerResult = { contact: Row | null; activities: Row[]; notifications: Row[]; runs: Row[] };
+type TriggerResult = { contact: Row | null; activities: Row[]; notifications: Row[]; runs: Row[]; drafts?: { contactId: string; automationName: string; templateId?: string; text?: string }[] };
 
 // Supabase caps a single select at 1000 rows; an org with thousands of leads
 // would be silently truncated without paging.
@@ -1057,6 +1061,7 @@ export function StoreProvider({
         activities: mergeById(s.activities, result.activities.map(mapActivity)),
         notifications: mergeById(s.notifications, result.notifications.map(mapNotification)),
         automationRuns: mergeById(s.automationRuns, result.runs.map(mapAutomationRun)),
+        pendingDrafts: [...s.pendingDrafts, ...(result.drafts ?? [])],
       }));
     } catch (err) {
       // The lead/tag/stage change itself already succeeded — don't fail it
@@ -1743,6 +1748,7 @@ export function StoreProvider({
     if (patch.name !== undefined) payload.name = patch.name;
     if (patch.active !== undefined) payload.active = patch.active;
     if (patch.stopOnReply !== undefined) payload.stop_on_reply = patch.stopOnReply;
+    if (patch.confirmBeforeSend !== undefined) payload.confirm_before_send = patch.confirmBeforeSend;
     if (patch.trigger !== undefined) {
       payload.trigger_type = patch.trigger.type;
       payload.trigger_pipeline_id = patch.trigger.pipelineId ?? null;
@@ -2184,6 +2190,8 @@ export function StoreProvider({
     setState((s) => ({ ...s, meetingReminders: on }));
   };
 
+  const dismissDraft: Store["dismissDraft"] = () => setState((s) => ({ ...s, pendingDrafts: s.pendingDrafts.slice(1) }));
+
   const setAfterMeetingChannel: Store["setAfterMeetingChannel"] = async (channelId) => {
     await apiPost("/api/org/settings", { afterMeetingChannelId: channelId });
     setState((s) => ({ ...s, afterMeetingChannelId: channelId || undefined }));
@@ -2346,6 +2354,7 @@ export function StoreProvider({
         uploadMedia,
         setMeetingReminders,
         setAfterMeetingChannel,
+        dismissDraft,
         setMergeRepeatLeads,
         setCompanySignature,
         setLostReasons,
