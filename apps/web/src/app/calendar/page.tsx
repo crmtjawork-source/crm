@@ -490,17 +490,30 @@ function AppointmentRow({
   appointment,
   onDelete,
 }: {
-  appointment: { id: string; title: string; startAt: string; endAt: string; contactId?: string };
+  appointment: { id: string; title: string; startAt: string; endAt: string; contactId?: string; ownerUserId?: string };
   onDelete: () => void;
 }) {
-  const { contacts } = useStore();
+  const { contacts, members } = useStore();
   const contact = contacts.find((c) => c.id === appointment.contactId);
+  // The owner's colour (the same one the meeting has on the company Google Calendar) and name.
+  const owner = appointment.ownerUserId ? members.find((m) => m.userId === appointment.ownerUserId) : undefined;
+  const color = owner?.calendarColor ? GOOGLE_EVENT_COLORS[owner.calendarColor - 1] : undefined;
   const start = new Date(appointment.startAt);
   const end = new Date(appointment.endAt);
   return (
-    <li className="flex items-center justify-between border border-neutral-200 dark:border-neutral-800 rounded-md px-4 py-2.5 text-sm">
+    <li
+      className="flex items-center justify-between border border-neutral-200 dark:border-neutral-800 rounded-md px-4 py-2.5 text-sm border-s-4"
+      style={color ? { borderInlineStartColor: color, backgroundColor: `${color}1f` } : undefined}
+    >
       <div>
-        <p className="font-medium">{appointment.title}</p>
+        <p className="font-medium">
+          {appointment.title}
+          {owner && color && (
+            <span className="ms-2 text-[11px] font-normal px-1.5 py-0.5 rounded-full text-white align-middle" style={{ backgroundColor: color }}>
+              {owner.name}
+            </span>
+          )}
+        </p>
         <p className="text-xs text-neutral-500">
           {start.toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" })} ·{" "}
           {start.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}–
