@@ -19,7 +19,13 @@ function kindOf(file: File): TemplateAttachment["type"] {
 const field = "w-full px-2 py-1.5 text-sm rounded-lg border border-neutral-200 dark:border-neutral-800 bg-transparent";
 
 export function MessageTemplatesSettings({ isAdmin }: { isAdmin: boolean }) {
-  const { messageTemplates, addMessageTemplate, meetingReminders, setMeetingReminders } = useStore();
+  const { messageTemplates, addMessageTemplate, meetingReminders, setMeetingReminders, channels, members, afterMeetingChannelId, setAfterMeetingChannel } = useStore();
+  const [senderError, setSenderError] = useState("");
+  const senders = channels.filter((c) => (c.provider === "green_api" || c.provider === "evolution") && c.active);
+  const senderLabel = (c: (typeof channels)[number]) => {
+    const owner = c.ownerMembershipId ? members.find((m) => m.id === `mem:${c.ownerMembershipId}`)?.name : undefined;
+    return `${owner ?? "מספר העסק"}${c.displayPhone ? ` · ${c.displayPhone}` : ""}${c.status && c.status !== "authorized" ? " (מנותק)" : ""}`;
+  };
   const sorted = [...messageTemplates].sort((a, b) => a.position - b.position);
 
   return (
@@ -59,6 +65,32 @@ export function MessageTemplatesSettings({ isAdmin }: { isAdmin: boolean }) {
           </span>
         </span>
       </label>
+
+      <div className="mb-4 text-sm">
+        <label className="block">
+          <span className="font-medium">שולח קבוע להודעת &quot;אחרי פגישה&quot;</span>
+          <span className="block text-xs text-neutral-500 leading-relaxed mb-1.5">
+            הודעת &quot;אחרי פגישה&quot; תצא תמיד מהוואטסאפ של המספר שנבחר כאן, לא משנה מי הנציג של הליד, גם כשהיא יוצאת מאוטומציה. בלי בחירה היא יוצאת מהנציג.
+          </span>
+          <select
+            value={afterMeetingChannelId ?? ""}
+            disabled={!isAdmin}
+            onChange={(e) => {
+              setSenderError("");
+              setAfterMeetingChannel(e.target.value || null).catch((err) => setSenderError(err instanceof Error ? err.message : "השמירה נכשלה"));
+            }}
+            className={field}
+          >
+            <option value="">הנציג של הליד (ברירת מחדל)</option>
+            {senders.map((c) => (
+              <option key={c.id} value={c.id}>
+                {senderLabel(c)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {senderError && <p className="text-xs text-red-500 mt-1">{senderError}</p>}
+      </div>
 
       <ul className="space-y-2 mb-3">
         {sorted.map((t) => (

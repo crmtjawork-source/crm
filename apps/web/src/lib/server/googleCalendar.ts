@@ -127,12 +127,6 @@ function eventBody(a: Row, contact: Row | null, origin: string, agent?: string |
   };
 }
 
-async function connectionFor(db: Db, userId: string | null): Promise<Row | null> {
-  if (!userId) return null;
-  const { data } = await db.from("calendar_connections").select("*").eq("user_id", userId).eq("provider", "google").eq("kind", "personal").maybeSingle();
-  return data;
-}
-
 async function companyConnection(db: Db, orgId: string | null): Promise<Row | null> {
   if (!orgId) return null;
   const { data } = await db.from("calendar_connections").select("*").eq("org_id", orgId).eq("provider", "google").eq("kind", "company").maybeSingle();
@@ -148,9 +142,14 @@ export async function processCalendarJobs(db: Db, origin: string): Promise<numbe
       db.from("calendar_sync_jobs").update({ done_at: error ? null : new Date().toISOString(), error, attempts: job.attempts + 1 }).eq("id", job.id);
     try {
       const company = job.target === "company";
-      const conn = company ? await companyConnection(db, job.org_id) : await connectionFor(db, job.owner_user_id);
+      // One company calendar for everyone: personal-calendar jobs are no longer processed.
+      if (!company) {
+        await db.from("calendar_sync_jobs").update({ done_at: new Date().toISOString(), error: "יומנים אישיים בוטלו — יש יומן חברה אחד" }).eq("id", job.id);
+        continue;
+      }
+      const conn = await companyConnection(db, job.org_id);
       if (!conn) {
-        await db.from("calendar_sync_jobs").update({ done_at: new Date().toISOString(), error: company ? "יומן החברה לא מחובר" : "לבעל הפגישה אין יומן גוגל מחובר" }).eq("id", job.id);
+        await db.from("calendar_sync_jobs").update({ done_at: new Date().toISOString(), error: "יומן החברה לא מחובר" }).eq("id", job.id);
         continue;
       }
       const token = await accessToken(db, conn.id);
@@ -168,7 +167,7 @@ export async function processCalendarJobs(db: Db, origin: string): Promise<numbe
       }
       const { data: contact } = a.contact_id ? await db.from("contacts").select("id, name, phone, email").eq("id", a.contact_id).maybeSingle() : { data: null };
       let agent: string | null = null;
-      if (company && a.owner_user_id) {
+      if (a.owner_user_id) {
         const { data: u } = await db.from("users").select("full_name, email").eq("id", a.owner_user_id).maybeSingle();
         agent = u?.full_name || u?.email || null;
       }
@@ -178,7 +177,6 @@ export async function processCalendarJobs(db: Db, origin: string): Promise<numbe
       const email = typeof contact?.email === "string" ? contact.email.trim() : "";
       if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         inviteEmail = email;
-        if (!company && (await companyConnection(db, job.org_id ?? a.org_id))) inviteEmail = null;
       }
       const body = eventBody(a, contact, origin, agent, inviteEmail);
       const idColumn = company ? "company_google_event_id" : "google_event_id";
@@ -201,8 +199,8 @@ export async function processCalendarJobs(db: Db, origin: string): Promise<numbe
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       await finish(message);
-      if (/invalid_grant/.test(message) && job.owner_user_id) {
-        await db.from("calendar_connections").update({ last_error: "ההרשאה לגוגל בוטלה — צריך לחבר מחדש" }).eq("user_id", job.owner_user_id);
+      if (/invalid_grant/.test(message) && job.org_id) {
+        await db.from("calendar_connections").update({ last_error: "ההרשאה לגוגל בוטלה — צריך לחבר מחדש" }).eq("org_id", job.org_id).eq("kind", "company");
       }
     }
   }

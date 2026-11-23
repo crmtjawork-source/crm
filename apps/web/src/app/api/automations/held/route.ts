@@ -56,7 +56,8 @@ export async function POST(request: Request) {
       const mode = body.channelMode === "auto" ? "auto" : "whatsapp";
       const fallback = ["hold", "task", "notify", "email", "skip"].includes(body.fallback ?? "") ? body.fallback : "hold";
       const hours = Math.min(24 * 30, Math.max(1, Number(body.holdExpireHours) || 72));
-      await db.from("organizations").update({ automation_defaults: { channel_mode: mode, fallback, hold_expire_hours: hours } }).eq("id", orgId);
+      const current = await loadAutomationDefaults(db, orgId);
+      await db.from("organizations").update({ automation_defaults: { ...current, channel_mode: mode, fallback, hold_expire_hours: hours } }).eq("id", orgId);
       return Response.json({ ok: true });
     }
     throw new HttpError(400, "פעולה לא מוכרת");

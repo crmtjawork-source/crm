@@ -22,7 +22,7 @@ type Composer = { templateId?: string; appointment?: Appointment } | null;
 // card's buttons and by moving a lead between pipeline stages. `moved` means
 // the deal is already in the action's stage (it was just dragged there).
 export function useLeadActions(contact: Contact, { openMeeting = false } = {}) {
-  const { opportunities, pipelines, messageTemplates, members, currentMemberId, leadStatuses, automations, moveOpportunity, updateContact, addNote, setHandlingStatus } =
+  const { opportunities, pipelines, messageTemplates, afterMeetingChannelId, members, currentMemberId, leadStatuses, automations, moveOpportunity, updateContact, addNote, setHandlingStatus } =
     useStore();
   const [composer, setComposer] = useState<Composer>(null);
   const [scheduling, setScheduling] = useState<{ moved: boolean } | null>(openMeeting ? { moved: true } : null);
@@ -57,7 +57,9 @@ export function useLeadActions(contact: Contact, { openMeeting = false } = {}) {
   // sending fails) WhatsApp opens on the agent's phone with the text ready.
   async function deliver(templateId: string | undefined, appointment?: Appointment) {
     const template = messageTemplates.find((t) => t.id === templateId);
-    if (!autoSend || !template || (!template.body.trim() && !template.attachment)) {
+    // The "after meeting" message goes out by itself from the fixed number, whatever the agent's own WhatsApp is.
+    const fixedSender = template?.quickAction === "after_meeting" && Boolean(afterMeetingChannelId);
+    if ((!autoSend && !fixedSender) || !template || (!template.body.trim() && !template.attachment)) {
       setComposer({ templateId, appointment });
       return;
     }

@@ -1,5 +1,6 @@
 import { errorResponse, HttpError, requireOrgRole, requireOwnOrg, requireUser } from "@/lib/server/auth";
 import { supabaseAdmin } from "@/lib/server/supabaseAdmin";
+import { loadAutomationDefaults } from "@/lib/server/waHealth";
 
 // Business-wide settings an admin can change.
 export async function POST(request: Request) {
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
       lostReasons?: string[];
       waGroupKinds?: string[];
       matchingConfig?: unknown;
+      afterMeetingChannelId?: string | null;
     };
     const patch: Record<string, unknown> = {};
     if (typeof body.meetingReminders === "boolean") patch.meeting_reminders = body.meetingReminders;
@@ -41,6 +43,18 @@ export async function POST(request: Request) {
       const json = JSON.stringify(body.matchingConfig);
       if (json.length > 20_000) throw new HttpError(400, "ההגדרות גדולות מדי");
       patch.matching_config = JSON.parse(json);
+    }
+    if ("afterMeetingChannelId" in body) {
+      const db = supabaseAdmin();
+      const current = await loadAutomationDefaults(db, orgId);
+      const next = { ...current };
+      if (!body.afterMeetingChannelId) delete next.after_meeting_channel_id;
+      else {
+        const { data: ch } = await db.from("channels").select("id").eq("id", body.afterMeetingChannelId).eq("org_id", orgId).eq("active", true).in("provider", ["green_api", "evolution"]).maybeSingle();
+        if (!ch) throw new HttpError(400, "המספר שנבחר לא נמצא או לא פעיל");
+        next.after_meeting_channel_id = ch.id;
+      }
+      patch.automation_defaults = next;
     }
     if (!Object.keys(patch).length) throw new HttpError(400, "אין מה לעדכן");
     const { error } = await supabaseAdmin().from("organizations").update(patch).eq("id", orgId);

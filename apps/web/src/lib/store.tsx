@@ -89,6 +89,7 @@ type State = {
   roles: Role[];
   // Business settings (organizations row).
   meetingReminders: boolean;
+  afterMeetingChannelId?: string; // the number "after meeting" messages are always sent from
   mergeRepeatLeads: boolean;
   companySignature?: CompanySignature;
   lostReasons: string[]; // answers offered when a deal is not closed
@@ -252,6 +253,7 @@ type Store = State & {
   ) => Promise<void>;
   loadDocumentViews: (documentId: string) => Promise<DocumentView[]>;
   setMeetingReminders: (on: boolean) => Promise<void>;
+  setAfterMeetingChannel: (channelId: string | null) => Promise<void>;
   setMergeRepeatLeads: (on: boolean) => Promise<void>;
   setCompanySignature: (sig: CompanySignature | null) => Promise<void>;
   setLostReasons: (reasons: string[]) => Promise<void>;
@@ -799,7 +801,7 @@ export function StoreProvider({
         // Upcoming and recently failed reminders; sent ones live in the timeline.
         supabase.from("scheduled_messages").select("*").in("status", ["pending", "sending", "failed"]).order("send_at").limit(1000),
         supabase.from("lead_statuses").select("*").order("position"),
-        supabase.from("organizations").select("meeting_reminders, merge_repeat_leads, company_signature, lost_reasons").eq("id", orgId).maybeSingle(),
+        supabase.from("organizations").select("meeting_reminders, merge_repeat_leads, company_signature, lost_reasons, automation_defaults").eq("id", orgId).maybeSingle(),
         supabase.from("document_templates").select("*").order("position"),
         supabase.from("object_types").select("*").order("position"),
         supabase.from("object_categories").select("*").order("position"),
@@ -865,6 +867,7 @@ export function StoreProvider({
         scheduledMessages: (scheduledRes.data ?? []).map(mapScheduledMessage),
         leadStatuses: (leadStatusesRes.data ?? []).map((r: Row) => ({ id: r.id, name: r.name, position: r.position, color: r.color ?? undefined })),
         meetingReminders: Boolean(orgRes.data?.meeting_reminders),
+        afterMeetingChannelId: (orgRes.data?.automation_defaults as { after_meeting_channel_id?: string } | null)?.after_meeting_channel_id || undefined,
         mergeRepeatLeads: orgRes.data?.merge_repeat_leads !== false,
         companySignature: orgRes.data?.company_signature ?? undefined,
         lostReasons: Array.isArray(orgRes.data?.lost_reasons) ? (orgRes.data.lost_reasons as string[]) : [],
@@ -2181,6 +2184,11 @@ export function StoreProvider({
     setState((s) => ({ ...s, meetingReminders: on }));
   };
 
+  const setAfterMeetingChannel: Store["setAfterMeetingChannel"] = async (channelId) => {
+    await apiPost("/api/org/settings", { afterMeetingChannelId: channelId });
+    setState((s) => ({ ...s, afterMeetingChannelId: channelId || undefined }));
+  };
+
   const setMergeRepeatLeads: Store["setMergeRepeatLeads"] = async (on) => {
     await apiPost("/api/org/settings", { mergeRepeatLeads: on });
     setState((s) => ({ ...s, mergeRepeatLeads: on }));
@@ -2337,6 +2345,7 @@ export function StoreProvider({
         deleteMessageTemplate,
         uploadMedia,
         setMeetingReminders,
+        setAfterMeetingChannel,
         setMergeRepeatLeads,
         setCompanySignature,
         setLostReasons,

@@ -1,7 +1,7 @@
 import { errorResponse, HttpError, requireOwnOrg, requireUser } from "@/lib/server/auth";
 import { supabaseAdmin } from "@/lib/server/supabaseAdmin";
 import { senderChannel } from "@/lib/server/whatsapp";
-import { composeForLead, sendLeadMessage } from "@/lib/server/leadMessages";
+import { afterMeetingChannel, composeForLead, sendLeadMessage } from "@/lib/server/leadMessages";
 
 // Sends a message to a lead right now from the signed-in member's linked
 // WhatsApp or the business's shared number (channelId picks one). 409
@@ -13,7 +13,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/leads/[id]/
     const orgId = await requireOwnOrg(user);
     const db = supabaseAdmin();
     const body = (await request.json()) as { templateId?: string; text?: string; appointmentId?: string; channelId?: string; force?: boolean };
-    const channel = await senderChannel(db, orgId, user.userId, body.channelId);
+    const channel = (await afterMeetingChannel(db, orgId, body.templateId)) ?? (await senderChannel(db, orgId, user.userId, body.channelId));
     if (!channel) return Response.json({ error: "אין וואטסאפ מחובר לשליחה", code: "no_gateway" }, { status: 409 });
     if (channel.status && channel.status !== "authorized") throw new HttpError(409, "הוואטסאפ הזה מנותק — צריך לסרוק שוב את הקוד בהגדרות");
     const { text, templateName, attachment } = await composeForLead(db, {

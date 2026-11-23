@@ -3,7 +3,7 @@ import type { Db } from "./supabaseAdmin";
 import { resolveChannel, sendToContact, type OutgoingContent } from "./whatsapp";
 import { channelDownReason, channelIsUp, isGatewayError, loadAutomationDefaults, stepPolicy, DEFAULT_HOLD_EXPIRE_HOURS, type FallbackKind } from "./waHealth";
 import { sendEmail } from "./email";
-import { composeForLead, pickChannel, sendLeadMessage } from "./leadMessages";
+import { afterMeetingChannel, composeForLead, pickChannel, sendLeadMessage } from "./leadMessages";
 
 export type TriggerType =
   | "new_contact"
@@ -145,7 +145,8 @@ async function performSend(db: Db, automation: Row, step: Row, contact: Row, rec
     // Owner's WhatsApp when linked; otherwise the business's default number.
     let channelId: string | null;
     try {
-      channelId = welcome && step.channel_id ? step.channel_id : await pickChannel(db, automation.org_id, contact, !welcome || step.sender === "owner");
+      const fixed = await afterMeetingChannel(db, automation.org_id, step.message_template_id);
+      channelId = fixed ? fixed.id : welcome && step.channel_id ? step.channel_id : await pickChannel(db, automation.org_id, contact, !welcome || step.sender === "owner");
     } catch (e) {
       throw new WaUnavailableError(e instanceof Error ? e.message : String(e));
     }

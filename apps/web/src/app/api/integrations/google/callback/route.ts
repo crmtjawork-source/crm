@@ -36,19 +36,8 @@ export async function GET(request: Request) {
       for (let i = 0; i < rows.length; i += 200) await db.from("calendar_sync_jobs").insert(rows.slice(i, i + 200));
       return back("company_connected");
     }
-    // Upcoming meetings of this person's leads that had no owner yet are
-    // theirs; the update queues them for the calendar.
-    const { data: me } = await db.from("users").select("email").eq("id", state.userId).single();
-    if (me?.email) {
-      const { data: leads } = await db.from("contacts").select("id").eq("org_id", state.orgId).ilike("owner_email", me.email);
-      const ids = (leads ?? []).map((l) => l.id);
-      for (let i = 0; i < ids.length; i += 200) {
-        await db.from("appointments").update({ owner_user_id: state.userId }).is("owner_user_id", null).gt("end_at", new Date().toISOString()).in("contact_id", ids.slice(i, i + 200));
-      }
-    }
-    // Their own upcoming meetings go to the calendar now.
-    const { data: upcoming } = await db.from("appointments").select("id").eq("owner_user_id", state.userId).gt("end_at", new Date().toISOString());
-    if (upcoming?.length) await db.from("calendar_sync_jobs").insert(upcoming.map((a) => ({ appointment_id: a.id, op: "upsert", owner_user_id: state.userId })));
+    // Calendars are company-wide only; a personal connection is not accepted.
+    await db.from("calendar_connections").delete().eq("id", conn.id);
     return back("connected");
   } catch (err) {
     console.error("google callback failed", err);

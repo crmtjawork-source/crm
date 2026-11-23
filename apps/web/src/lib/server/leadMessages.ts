@@ -91,6 +91,19 @@ export async function composeForLead(
 // It never quietly falls back to the company number: a handled lead whose agent
 // has no WhatsApp linked is an error to fix, not a message from the wrong sender.
 // Only unowned leads with no acting person (and the welcome) use the business number.
+// "After meeting" messages always go out from one fixed number (set in the message-templates settings),
+// whoever handles the lead. Null when the template isn't the after-meeting one or no number is set.
+export async function afterMeetingChannel(db: Db, orgId: string, templateId?: string | null): Promise<Row | null> {
+  if (!templateId) return null;
+  const { data: t } = await db.from("message_templates").select("quick_action").eq("id", templateId).eq("org_id", orgId).maybeSingle();
+  if (t?.quick_action !== "after_meeting") return null;
+  const { data: org } = await db.from("organizations").select("automation_defaults").eq("id", orgId).maybeSingle();
+  const id = org?.automation_defaults?.after_meeting_channel_id;
+  if (!id) return null;
+  const { data: ch } = await db.from("channels").select("*").eq("id", id).eq("org_id", orgId).eq("active", true).maybeSingle();
+  return ch ?? null;
+}
+
 export async function pickChannel(db: Db, orgId: string, contact: Row, preferOwner: boolean, actingUserId?: string | null): Promise<string | null> {
   if (preferOwner) {
     let handlerId: string | null = null;

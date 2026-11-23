@@ -6,7 +6,7 @@ type Row = Record<string, any>;
 
 export type FallbackKind = "hold" | "task" | "notify" | "email" | "skip";
 export type ChannelMode = "whatsapp" | "auto";
-export type AutomationDefaults = { channel_mode?: ChannelMode; fallback?: FallbackKind; hold_expire_hours?: number };
+export type AutomationDefaults = { channel_mode?: ChannelMode; fallback?: FallbackKind; hold_expire_hours?: number; after_meeting_channel_id?: string };
 
 export const DEFAULT_HOLD_EXPIRE_HOURS = 72;
 
