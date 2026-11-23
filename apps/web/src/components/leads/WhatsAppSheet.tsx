@@ -31,7 +31,7 @@ export function WhatsAppSheet({
   onClose: () => void;
   onOpened?: () => void;
 }) {
-  const { messageTemplates, members, currentMemberId, addNote } = useStore();
+  const { messageTemplates, members, currentMemberId, addNote, channels, afterMeetingChannelId } = useStore();
   const origin = useSyncExternalStore(subscribe, () => window.location.origin, () => "");
   const agentName = members.find((m) => m.id === currentMemberId)?.name;
   const ctx = useMemo(
@@ -44,10 +44,13 @@ export function WhatsAppSheet({
   const [text, setText] = useState(() => (initialText ? initialText : template ? renderTemplate(template.body, ctx) : documentUrl ? `היי ${contact.name.split(" ")[0]}, מצרף כאן את המסמך לעיון ולחתימה:\n${documentUrl}` : ""));
   // Send from my own WhatsApp or the business number.
   const { mine, all: senders } = useSendChannels();
-  const canSendDirect = senders.length > 0;
+  // The "after meeting" message always goes out from one fixed number (chosen in the settings), whoever handles the lead.
+  const fixedSender = template?.quickAction === "after_meeting" && afterMeetingChannelId ? channels.find((c) => c.id === afterMeetingChannelId && c.active) : undefined;
+  const fixedOwnerName = fixedSender?.ownerMembershipId ? members.find((m) => m.id === `mem:${fixedSender.ownerMembershipId}`)?.name : undefined;
+  const canSendDirect = senders.length > 0 || Boolean(fixedSender);
   const [senderId, setSenderId] = useState<string>("");
   // Messages go from the agent's own number. If it isn't connected, the company number is used only when the agent explicitly chooses it.
-  const sender = senders.find((c) => c.id === senderId) ?? mine;
+  const sender = fixedSender ?? senders.find((c) => c.id === senderId) ?? mine;
   const senderLabel = (c: (typeof senders)[number]) => (c.ownerMembershipId ? "הוואטסאפ שלי" : c.name || "מספר העסק");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -126,6 +129,11 @@ export function WhatsAppSheet({
             </p>
           )}
           {error && <p className="text-xs text-red-500">{error}</p>}
+          {fixedSender && (
+            <p className="rounded-md bg-emerald-50 dark:bg-emerald-950/40 p-2.5 text-xs text-emerald-800 dark:text-emerald-300">
+              הודעת &quot;אחרי פגישה&quot; יוצאת תמיד מ{fixedOwnerName ? `הוואטסאפ של ${fixedOwnerName}` : fixedSender.name || "המספר שנקבע"}, לא משנה מי הנציג של הליד.
+            </p>
+          )}
           {canSendDirect && !sender ? (
             <div className="rounded-md bg-amber-50 dark:bg-amber-950/40 p-3 space-y-2 text-sm">
               <p className="text-amber-800 dark:text-amber-300">הוואטסאפ האישי שלך לא מחובר, ולכן לא נשלח אוטומטית. אפשר לחבר אותו (הודעות הליד יוצאו מהמספר שלך), או לבחור במפורש לשלוח ממספר החברה.</p>
@@ -140,7 +148,7 @@ export function WhatsAppSheet({
             </div>
           ) : canSendDirect ? (
             <>
-              {senders.length > 1 && (
+              {senders.length > 1 && !fixedSender && (
                 <div className="flex rounded-2xl bg-white dark:bg-neutral-900 border border-black/[.06] dark:border-white/10 shadow-sm overflow-hidden text-sm">
                   {senders.map((c) => (
                     <button
@@ -156,7 +164,7 @@ export function WhatsAppSheet({
                 </div>
               )}
               <button onClick={sendNow} disabled={sending || (!text.trim() && !template?.attachment)} className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium disabled:opacity-50">
-                {sending ? "שולח…" : `שליחה עכשיו מ${sender ? (sender.ownerMembershipId ? "הוואטסאפ שלי" : "מספר העסק") : "הוואטסאפ"}`}
+                {sending ? "שולח…" : fixedSender ? `שליחה עכשיו מ${fixedOwnerName ? `הוואטסאפ של ${fixedOwnerName}` : fixedSender.name || "המספר שנקבע"}` : `שליחה עכשיו מ${sender ? (sender.ownerMembershipId ? "הוואטסאפ שלי" : "מספר העסק") : "הוואטסאפ"}`}
               </button>
               <button onClick={open} className="w-full text-xs text-neutral-500 hover:underline">
                 או פתיחה בוואטסאפ (למשל כדי לצרף קובץ)
