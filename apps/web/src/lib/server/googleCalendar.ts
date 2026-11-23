@@ -103,7 +103,7 @@ async function gcal(token: string, method: string, path: string, body?: unknown)
   return json;
 }
 
-function eventBody(a: Row, contact: Row | null, origin: string, agent?: string | null, inviteEmail?: string | null) {
+function eventBody(a: Row, contact: Row | null, origin: string, agent?: string | null, inviteEmail?: string | null, colorId?: number | null) {
   const link = contact ? `${origin}/contacts/${contact.id}` : origin;
   const description = [
     agent ? `נציג: ${agent}` : null,
@@ -122,6 +122,8 @@ function eventBody(a: Row, contact: Row | null, origin: string, agent?: string |
     start: { dateTime: a.start_at, timeZone: TZ },
     end: { dateTime: a.end_at, timeZone: TZ },
     extendedProperties: { private: { crmAppointmentId: a.id } },
+    // The colour of the meeting's owner, so the calendar shows at a glance whose meeting it is.
+    colorId: colorId ? String(colorId) : undefined,
     // The lead gets a Google Calendar invitation (sent via sendUpdates=all).
     ...(inviteEmail ? { attendees: [{ email: inviteEmail, displayName: contact?.name || undefined }] } : {}),
   };
@@ -178,7 +180,12 @@ export async function processCalendarJobs(db: Db, origin: string): Promise<numbe
       if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         inviteEmail = email;
       }
-      const body = eventBody(a, contact, origin, agent, inviteEmail);
+      let colorId: number | null = null;
+      if (a.owner_user_id) {
+        const { data: mem } = await db.from("memberships").select("calendar_color").eq("org_id", a.org_id).eq("user_id", a.owner_user_id).maybeSingle();
+        colorId = mem?.calendar_color ?? null;
+      }
+      const body = eventBody(a, contact, origin, agent, inviteEmail, colorId);
       const idColumn = company ? "company_google_event_id" : "google_event_id";
       let eventId = a[idColumn] as string | null;
       if (eventId) {

@@ -198,6 +198,7 @@ type Store = State & {
 
   addMember: (name: string, email: string, role: MemberRole) => Promise<void>;
   updateMemberRole: (id: string, role: MemberRole) => Promise<void>;
+  setMemberCalendarColor: (id: string, color: number | null) => Promise<void>;
   saveRole: (r: Omit<Role, "id"> & { id?: string }) => Promise<Role>;
   deleteRole: (id: string) => Promise<void>;
   setMemberRoleId: (memberId: string, roleId: string | null) => Promise<void>;
@@ -792,7 +793,7 @@ export function StoreProvider({
         supabase.from("availability_rules").select("*"),
         supabase.from("forms").select("*").order("created_at"),
         supabase.from("form_fields").select("*"),
-        supabase.from("memberships").select("id, user_id, role, role_id, created_at, users(email, full_name)"),
+        supabase.from("memberships").select("id, user_id, role, role_id, calendar_color, created_at, users(email, full_name)"),
         supabase.from("invitations").select("*"),
         supabase.from("automations").select("*").order("created_at"),
         supabase.from("automation_steps").select("*"),
@@ -827,6 +828,7 @@ export function StoreProvider({
             email: m.users?.email ?? "",
             role: m.role as MemberRole,
             roleId: m.role_id ?? undefined,
+            calendarColor: m.calendar_color ?? undefined,
             status: "active",
             createdAt: m.created_at,
           })
@@ -1675,6 +1677,11 @@ export function StoreProvider({
     setState((s) => ({ ...s, members: s.members.map((m) => (m.id === id ? { ...m, role } : m)) }));
   };
 
+  const setMemberCalendarColor: Store["setMemberCalendarColor"] = async (id, color) => {
+    await apiPost("/api/team/calendar-color", { membershipId: id.slice(4), color });
+    setState((s) => ({ ...s, members: s.members.map((m) => (m.id === id ? { ...m, calendarColor: color ?? undefined } : m)) }));
+  };
+
   const saveRole: Store["saveRole"] = async (r) => {
     const row = {
       org_id: orgId,
@@ -2327,6 +2334,7 @@ export function StoreProvider({
         submitForm,
         addMember,
         updateMemberRole,
+        setMemberCalendarColor,
         saveRole,
         deleteRole,
         setMemberRoleId,

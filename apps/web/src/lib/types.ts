@@ -130,6 +130,7 @@ export type Member = {
   email: string;
   role: MemberRole;
   roleId?: string; // custom role (what they see); owners/admins see everything
+  calendarColor?: number; // 1..11: the colour of their meetings on the company Google Calendar
   status: "active" | "invited";
   createdAt: string;
 };

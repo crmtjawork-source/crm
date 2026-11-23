@@ -10,8 +10,23 @@ const ROLE_LABELS: Record<MemberRole, string> = {
   agent: "נציג",
 };
 
+// Google Calendar's eleven event colours, in colorId order (1..11).
+const GOOGLE_COLORS = [
+  { name: "לבנדר", hex: "#7986cb" },
+  { name: "ירוק מרווה", hex: "#33b679" },
+  { name: "ענבים", hex: "#8e24aa" },
+  { name: "פלמינגו", hex: "#e67c73" },
+  { name: "בננה", hex: "#f6bf26" },
+  { name: "מנדרינה", hex: "#f4511e" },
+  { name: "טווס", hex: "#039be5" },
+  { name: "גרפיט", hex: "#616161" },
+  { name: "אוכמניות", hex: "#3f51b5" },
+  { name: "בזיליקום", hex: "#0b8043" },
+  { name: "עגבנייה", hex: "#d50000" },
+];
+
 export default function TeamPage() {
-  const { members, currentMemberId, addMember, updateMemberRole, removeMember, roles, setMemberRoleId } = useStore();
+  const { members, currentMemberId, addMember, updateMemberRole, removeMember, roles, setMemberRoleId, setMemberCalendarColor } = useStore();
   const [showInvite, setShowInvite] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -118,6 +133,23 @@ export default function TeamPage() {
                 <option value="admin">מנהל</option>
                 <option value="agent">נציג</option>
               </select>
+              {m.status === "active" && (
+                <label className="flex items-center gap-1.5" title="צבע הפגישות של החבר ביומן החברה בגוגל">
+                  <span className="w-3 h-3 rounded-full border border-black/10" style={{ background: m.calendarColor ? GOOGLE_COLORS[m.calendarColor - 1].hex : "transparent" }} />
+                  <select
+                    value={m.calendarColor ?? ""}
+                    onChange={(e) => setMemberCalendarColor(m.id, e.target.value ? Number(e.target.value) : null)}
+                    className="text-sm bg-transparent border border-neutral-200 dark:border-neutral-800 rounded-md px-2 py-1"
+                  >
+                    <option value="">צבע ביומן: ברירת מחדל</option>
+                    {GOOGLE_COLORS.map((c, i) => (
+                      <option key={c.name} value={i + 1}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {m.role === "agent" && roles.length > 0 && (
                 <select
                   value={m.roleId ?? ""}
