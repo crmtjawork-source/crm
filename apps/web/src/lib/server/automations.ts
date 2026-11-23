@@ -399,13 +399,19 @@ async function executeStep(
     case "send_message": {
       // Started by a person and set to ask first: hand the message to the browser instead of sending it.
       if (automation.confirm_before_send && where.approval && !step.template_name) {
-        where.approval.drafts.push({
-          contactId: contact.id,
-          automationName: automation.name,
-          templateId: step.message_template_id ?? undefined,
-          text: step.message_template_id ? undefined : fill(step.message ?? ""),
-        });
-        return { entry: "⏳ ההודעה ממתינה לאישור הנציג", contact };
+        try {
+          // Render it now (lead, agent, the lead's next meeting, online / in-person wording) so the agent sees the final text.
+          let ownerUserId: string | null = null;
+          if (contact.owner_email) {
+            const { data: u } = await db.from("users").select("id").ilike("email", contact.owner_email).maybeSingle();
+            ownerUserId = u?.id ?? null;
+          }
+          const composed = await composeForLead(db, { orgId: automation.org_id, contactId: contact.id, userId: ownerUserId, templateId: step.message_template_id, text: step.message_template_id ? null : fill(step.message ?? "") });
+          where.approval.drafts.push({ contactId: contact.id, automationName: automation.name, templateId: step.message_template_id ?? undefined, text: composed.text });
+          return { entry: "⏳ ההודעה ממתינה לאישור הנציג", contact };
+        } catch (err) {
+          return { entry: `❌ ההודעה לא הוכנה: ${err instanceof Error ? err.message : String(err)}`, contact };
+        }
       }
       const defaults = await loadAutomationDefaults(db, automation.org_id);
       const policy = stepPolicy(step, defaults);

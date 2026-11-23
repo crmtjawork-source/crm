@@ -318,6 +318,8 @@ export default function AutomationsPage() {
         </form>
       )}
 
+      <MeetingRemindersCard />
+
       <ul className="space-y-2">
         {[...automations].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((a) => (
           <AutomationRow
@@ -758,5 +760,82 @@ function AutomationRow({
         </div>
       )}
     </li>
+  );
+}
+
+const REMINDERS: { action: string; title: string; when: string }[] = [
+  { action: "meeting_reminder_3d", title: "3 ימים לפני הפגישה", when: "באותה שעה של הפגישה" },
+  { action: "meeting_reminder_1d", title: "יום לפני הפגישה", when: "באותה שעה של הפגישה" },
+  { action: "meeting_reminder_day", title: "בבוקר הפגישה", when: "ב-9:00, או שעתיים לפני פגישה מוקדמת" },
+];
+
+// "Meeting set → reminders": the three reminders a lead gets after a meeting is booked, shown with the
+// automations. They are scheduled when the meeting is booked (and move with it if its time changes).
+function MeetingRemindersCard() {
+  const { messageTemplates, updateMessageTemplate, meetingReminders, setMeetingReminders } = useStore();
+  const [open, setOpen] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState("");
+  const rows = REMINDERS.map((r) => ({ ...r, template: messageTemplates.find((t) => t.quickAction === r.action) }));
+
+  return (
+    <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 mb-2">
+      <button onClick={() => setOpen(!open)} className="text-start w-full">
+        <p className="font-medium text-sm">קבענו פגישה ← תזכורות ללקוח</p>
+        <p className="text-xs text-neutral-500">
+          כשקובעים פגישה בטופס קביעת הפגישה, הליד מקבל מהוואטסאפ של הנציג תזכורת 3 ימים לפני, יום לפני ובבוקר הפגישה. התזכורות זזות לבד אם הפגישה מוזזת.
+        </p>
+      </button>
+      {open && (
+        <div className="mt-3 space-y-4">
+          {rows.map((r) => (
+            <div key={r.action}>
+              <p className="text-xs font-semibold text-neutral-500 mb-1">
+                {r.title} <span className="font-normal text-neutral-400">· {r.when}</span>
+              </p>
+              {r.template ? (
+                <>
+                  <textarea
+                    value={drafts[r.action] ?? r.template.body}
+                    onChange={(e) => setDrafts((d) => ({ ...d, [r.action]: e.target.value }))}
+                    rows={4}
+                    dir="auto"
+                    className="w-full px-2 py-1.5 text-sm rounded-lg border border-neutral-200 dark:border-neutral-800 bg-transparent"
+                  />
+                  <div className="flex items-center gap-3 text-xs mt-1">
+                    {r.template.attachment && <span className="text-neutral-400">מצורף: {r.template.attachment.name ?? r.template.attachment.type}</span>}
+                    <button
+                      disabled={drafts[r.action] === undefined || drafts[r.action] === r.template.body}
+                      onClick={async () => {
+                        await updateMessageTemplate(r.template!.id, { body: drafts[r.action] });
+                        setDrafts((d) => {
+                          const n = { ...d };
+                          delete n[r.action];
+                          return n;
+                        });
+                        setSaved(r.action);
+                      }}
+                      className="px-2 py-1 rounded-md bg-tint text-white disabled:opacity-40"
+                    >
+                      שמירה
+                    </button>
+                    {saved === r.action && <span className="text-emerald-600">נשמר ✓</span>}
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-amber-600">עדיין אין הודעה לתזכורת הזו. אפשר ליצור אותה ב: הגדרות ← הודעות מוכנות, ולשייך אותה לכפתור &quot;{r.title}&quot;.</p>
+              )}
+            </div>
+          ))}
+          <label className="flex items-start gap-2 text-sm pt-2 border-t border-neutral-200 dark:border-neutral-800">
+            <Switch checked={meetingReminders} onChange={(v) => setMeetingReminders(v)} />
+            <span>
+              גם לפגישות שנקבעות מהיומן, מדף ההזמנה או מייבוא, וגם כשלנציג אין וואטסאפ מחובר (אז ממספר החברה)
+              <span className="block text-xs text-neutral-500">כבוי: תזכורות רק לפגישות שנקבעות בטופס קביעת הפגישה, מנציג עם וואטסאפ מחובר.</span>
+            </span>
+          </label>
+        </div>
+      )}
+    </div>
   );
 }
