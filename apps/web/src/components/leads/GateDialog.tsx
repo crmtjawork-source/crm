@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { Sheet } from "@/components/ui/Sheet";
-import { missingGates, onGateBlock, setGateCheck, uploadGateFiles, type GateBlock, type MissingGate } from "@/lib/gates";
+import { onGateBlock, setGateCheck, setRecordGateCheck, uploadGateFiles, uploadRecordGateFiles, type GateBlock, type MissingGate } from "@/lib/gates";
 
 // Opens whenever a move between stages is refused because requirements are
 // missing: lists them in Hebrew, lets the agent tick / upload right here, and
-// completes the move by itself once nothing is missing.
+// completes the move by itself once nothing is missing. Works for pipeline
+// deals and for records (e.g. clients).
 export function GateDialog() {
   const [block, setBlock] = useState<GateBlock | null>(null);
   useEffect(() => onGateBlock(setBlock), []);
@@ -16,29 +17,25 @@ export function GateDialog() {
 }
 
 function GateSheet({ block, onClose }: { block: GateBlock; onClose: () => void }) {
-  const { orgId, opportunities, contacts, pipelines, moveOpportunity } = useStore();
+  const { orgId } = useStore();
   const [missing, setMissing] = useState<MissingGate[]>(block.missing);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const moving = useRef(false);
-  const opp = opportunities.find((o) => o.id === block.oppId);
-  const lead = contacts.find((c) => c.id === opp?.contactId);
-  const stage = pipelines.flatMap((p) => p.stages).find((s) => s.id === block.toStageId);
+  const record = block.scope === "record";
 
   const refresh = useCallback(async () => {
-    const m = await missingGates(block.oppId, block.toStageId);
+    const m = await block.recheck();
     setMissing(m);
     if (!m.length && !moving.current) {
       moving.current = true;
-      if (await moveOpportunity(block.oppId, block.toStageId)) onClose();
+      if (await block.proceed()) onClose();
       else moving.current = false;
     }
-  }, [block, moveOpportunity, onClose]);
-
-  if (!opp || !lead) return null;
+  }, [block, onClose]);
 
   return (
-    <Sheet title={`לפני שמעבירים את ${lead.name} ל"${stage?.name ?? "השלב"}"`} onClose={onClose}>
+    <Sheet title={`לפני שמעבירים את ${block.title} ל"${block.targetName}"`} onClose={onClose}>
       <p className="text-sm text-neutral-500 mb-3 leading-relaxed">כדי לעבור לשלב הזה צריך להשלים:</p>
       <ul className="space-y-2">
         {missing.map((m) => (
@@ -49,7 +46,7 @@ function GateSheet({ block, onClose }: { block: GateBlock; onClose: () => void }
                 disabled={busy === m.gateId}
                 onClick={async () => {
                   setBusy(m.gateId);
-                  await setGateCheck(orgId, lead.id, m.gateId, true);
+                  await (record ? setRecordGateCheck : setGateCheck)(orgId, block.subjectId, m.gateId, true);
                   await refresh();
                   setBusy("");
                 }}
@@ -70,7 +67,7 @@ function GateSheet({ block, onClose }: { block: GateBlock; onClose: () => void }
                     e.target.value = "";
                     if (!files.length) return;
                     setBusy(m.gateId);
-                    setError(await uploadGateFiles(orgId, lead.id, m.gateId, files));
+                    setError(await (record ? uploadRecordGateFiles : uploadGateFiles)(orgId, block.subjectId, m.gateId, files));
                     await refresh();
                     setBusy("");
                   }}
@@ -81,7 +78,7 @@ function GateSheet({ block, onClose }: { block: GateBlock; onClose: () => void }
         ))}
       </ul>
       {error && <p className="text-xs text-red-500 mt-2">{error}</p>}
-      <p className="text-xs text-neutral-400 mt-3">אחרי שהכול מושלם, הליד עובר לשלב אוטומטית.</p>
+      <p className="text-xs text-neutral-400 mt-3">אחרי שהכול מושלם, המעבר מתבצע אוטומטית.</p>
     </Sheet>
   );
 }

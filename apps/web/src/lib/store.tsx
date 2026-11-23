@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { supabase } from "./supabaseClient";
 import { apiPost } from "./api";
-import { missingGates, openGateDialog, parseGateError } from "./gates";
+import { missingGates, openGateDialog, parseGateError, type MissingGate } from "./gates";
 import type {
   LeadStatus,
   ScheduledMessage,
@@ -1263,9 +1263,19 @@ export function StoreProvider({
     const opp = state.opportunities.find((o) => o.id === opportunityId);
     if (!opp || opp.stageId === stageId) return false;
     // Stage gates: explain what is missing and let the agent fix it, instead of moving.
+    const blockDialog = (missing: MissingGate[]) =>
+      openGateDialog({
+        scope: "deal",
+        subjectId: opp.contactId,
+        title: state.contacts.find((c) => c.id === opp.contactId)?.name ?? opp.title,
+        targetName: stageName,
+        missing,
+        recheck: () => missingGates(opportunityId, stageId),
+        proceed: () => moveOpportunity(opportunityId, stageId),
+      });
     const missing = await missingGates(opportunityId, stageId);
     if (missing.length) {
-      if (!opts?.quiet) openGateDialog({ oppId: opportunityId, toStageId: stageId, missing });
+      if (!opts?.quiet) blockDialog(missing);
       return false;
     }
     const pipeline = state.pipelines.find((p) => p.id === opp.pipelineId);
@@ -1274,7 +1284,7 @@ export function StoreProvider({
     const { data, error: moveError } = await supabase.from("opportunities").update({ stage_id: stageId }).eq("id", opportunityId).select().single();
     if (moveError) {
       const blocked = parseGateError(moveError.message);
-      if (blocked?.length && !opts?.quiet) openGateDialog({ oppId: opportunityId, toStageId: stageId, missing: blocked });
+      if (blocked?.length && !opts?.quiet) blockDialog(blocked);
       return false;
     }
 

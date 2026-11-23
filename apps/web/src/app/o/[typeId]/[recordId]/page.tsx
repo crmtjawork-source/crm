@@ -8,7 +8,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { useStore } from "@/lib/store";
 import { BackLink } from "@/components/BackLink";
 import { formatValue, stageField, type FieldValue as Value } from "@/lib/objects";
-import { deleteRecord, mapRecord, recordTitles, updateRecord } from "@/lib/useRecords";
+import { deleteRecord, mapRecord, moveRecordStage, recordTitles, updateRecord } from "@/lib/useRecords";
 import { FieldValue } from "@/components/objects/FieldValue";
 import { FieldInput } from "@/components/objects/FieldInput";
 import { StatusPill } from "@/components/objects/StatusPill";
@@ -16,6 +16,7 @@ import { MatchPanel } from "@/components/objects/MatchPanel";
 import { useMatchingConfig } from "@/lib/useMatchingConfig";
 import { NewRecordSheet } from "@/components/objects/NewRecordSheet";
 import { LeadCalls } from "@/components/leads/LeadCalls";
+import { RecordRequirements } from "@/components/objects/RecordRequirements";
 import { FilesSection } from "@/components/FilesSection";
 import { ShareButton } from "@/components/share/ShareButton";
 import type { CrmRecord, ObjectField, ObjectType } from "@/lib/types";
@@ -98,12 +99,14 @@ export default function RecordPage() {
   async function setStage(value: string) {
     if (!stage || r.data[stage.key] === value) return;
     const before = formatValue(stage, r.data[stage.key] as Value);
-    setRecord(await updateRecord(type!, r, { [stage.key]: value }));
-    await supabase.from("activities").insert({
-      org_id: orgId,
-      record_id: r.id,
-      type: "stage_change",
-      text: `${stage.label}: ${before ? `${before} ← ` : ""}${formatValue(stage, value)}${me ? ` (${me.name})` : ""}`,
+    await moveRecordStage(type!, r, value, async (moved) => {
+      setRecord(moved);
+      await supabase.from("activities").insert({
+        org_id: orgId,
+        record_id: r.id,
+        type: "stage_change",
+        text: `${stage.label}: ${before ? `${before} ← ` : ""}${formatValue(stage, value)}${me ? ` (${me.name})` : ""}`,
+      });
     });
   }
 
@@ -163,6 +166,7 @@ export default function RecordPage() {
       </div>
 
       {stage && stage.options.length > 0 && <StageBar options={stage.options} current={r.data[stage.key]} onPick={setStage} />}
+      {!editing && <RecordRequirements record={r} type={type} />}
       {error && <p className="text-sm text-red-500 mb-3">{error}</p>}
 
       <div className="grid lg:grid-cols-[1fr_340px] gap-6">

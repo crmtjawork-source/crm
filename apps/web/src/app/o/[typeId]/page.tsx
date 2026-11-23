@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { formatValue, matchesSearch, stageField, type FieldValue as Value } from "@/lib/objects";
 import { supabase } from "@/lib/supabaseClient";
-import { recordTitles, updateRecord, useRecords } from "@/lib/useRecords";
+import { moveRecordStage, recordTitles, useRecords } from "@/lib/useRecords";
 import { FieldValue } from "@/components/objects/FieldValue";
 import { StatusPill } from "@/components/objects/StatusPill";
 import { NewRecordSheet } from "@/components/objects/NewRecordSheet";
@@ -74,13 +74,14 @@ export default function ObjectListPage() {
   async function moveTo(r: CrmRecord, value: string) {
     if (!stage || r.data[stage.key] === value) return;
     const before = formatValue(stage, r.data[stage.key] as Value);
-    await updateRecord(type!, r, { [stage.key]: value });
-    // Same timeline entry as changing it on the record page.
-    await supabase.from("activities").insert({
-      org_id: orgId,
-      record_id: r.id,
-      type: "stage_change",
-      text: `${stage.label}: ${before ? `${before} ← ` : ""}${formatValue(stage, value)}${me ? ` (${me.name})` : ""}`,
+    await moveRecordStage(type!, r, value, async () => {
+      // Same timeline entry as changing it on the record page.
+      await supabase.from("activities").insert({
+        org_id: orgId,
+        record_id: r.id,
+        type: "stage_change",
+        text: `${stage.label}: ${before ? `${before} ← ` : ""}${formatValue(stage, value)}${me ? ` (${me.name})` : ""}`,
+      });
     });
   }
 

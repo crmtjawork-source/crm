@@ -8,6 +8,7 @@ import { useStore } from "@/lib/store";
 import { FIELD_TYPES, newKey, OBJECT_PRESETS, OPTION_COLORS } from "@/lib/objects";
 import type { FieldOption, ObjectCategory, ObjectField, ObjectType } from "@/lib/types";
 import { Sheet } from "@/components/ui/Sheet";
+import { RecordGatesEditor } from "./RecordGatesEditor";
 
 const input = "w-full px-2 py-1.5 text-sm rounded-lg border border-neutral-200 dark:border-neutral-800 bg-transparent";
 const btn = "px-3 py-1.5 text-sm rounded-lg border border-neutral-200 dark:border-neutral-800";
@@ -244,6 +245,8 @@ function ObjectEditor({ type, onClose }: { type: ObjectType; onClose: () => void
             </select>
           </label>
         </div>
+
+        <RecordGatesEditor type={type} />
 
         <div>
           <div className="flex items-center justify-between mb-2">

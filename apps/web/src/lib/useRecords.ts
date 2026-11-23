@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { recordTitle } from "./objects";
 import type { CrmRecord, ObjectType } from "./types";
+import { missingRecordGates, openGateDialog, parseGateError, type MissingGate } from "./gates";
+import { optionLabel, stageField } from "./objects";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
@@ -79,6 +81,37 @@ export async function updateRecord(type: ObjectType, record: CrmRecord, patch: C
   const { data: row, error } = await supabase.from("records").update({ data, title: recordTitle(type, data) }).eq("id", record.id).select().single();
   if (error || !row) throw error ?? new Error("השמירה נכשלה");
   return mapRecord(row);
+}
+
+// Moves a record to another stage, unless a stage gate (required checklist items /
+// documents) still has something missing: then the dialog explains and lets the
+// agent complete it, and the move is made once it is. `onMoved` runs after the move.
+export async function moveRecordStage(type: ObjectType, record: CrmRecord, value: string, onMoved: (r: CrmRecord) => void | Promise<void>, who?: string): Promise<boolean> {
+  const stage = stageField(type);
+  if (!stage || record.data[stage.key] === value) return false;
+  const dialog = (missing: MissingGate[]) =>
+    openGateDialog({
+      scope: "record",
+      subjectId: record.id,
+      title: who ?? record.title,
+      targetName: optionLabel(stage, value),
+      missing,
+      recheck: () => missingRecordGates(record.id, value),
+      proceed: () => moveRecordStage(type, record, value, onMoved, who),
+    });
+  const missing = await missingRecordGates(record.id, value);
+  if (missing.length) {
+    dialog(missing);
+    return false;
+  }
+  try {
+    await onMoved(await updateRecord(type, record, { [stage.key]: value }));
+    return true;
+  } catch (err) {
+    const blocked = parseGateError(err instanceof Error ? err.message : (err as { message?: string })?.message);
+    if (blocked?.length) dialog(blocked);
+    return false;
+  }
 }
 
 export async function deleteRecord(id: string): Promise<void> {

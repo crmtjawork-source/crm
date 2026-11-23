@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { useStore } from "@/lib/store";
 import { mapRecord } from "@/lib/useRecords";
+import { RecordRequirements } from "@/components/objects/RecordRequirements";
 import { stageField, optionLabel, optionColor } from "@/lib/objects";
 import type { Contact, CrmRecord, ObjectType } from "@/lib/types";
 import { ShareButton } from "@/components/share/ShareButton";
@@ -77,6 +78,14 @@ export function LeadRecords({ contact }: { contact: Contact }) {
           })}
         </ul>
       )}
+      {records.map((r) => {
+        const type = objectTypes.find((t) => t.id === r.objectTypeId);
+        return type ? (
+          <div key={`req-${r.id}`} className="mt-2">
+            <RecordRequirements record={r} type={type} />
+          </div>
+        ) : null;
+      })}
       {creating && (
         <NewRecordSheet
           type={creating}
