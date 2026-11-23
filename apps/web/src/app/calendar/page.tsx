@@ -6,6 +6,9 @@ import { useStore } from "@/lib/store";
 
 const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
+// Google Calendar event colours in colorId order (1..11).
+const GOOGLE_EVENT_COLORS = ["#7986cb", "#33b679", "#8e24aa", "#e67c73", "#f6bf26", "#f4511e", "#039be5", "#616161", "#3f51b5", "#0b8043", "#d50000"];
+
 export default function CalendarPage() {
   const {
     appointments,
@@ -337,11 +340,16 @@ function MonthCalendar({
 }: {
   monthCursor: Date;
   setMonthCursor: (d: Date) => void;
-  appointments: { id: string; title: string; startAt: string; endAt: string; contactId?: string }[];
+  appointments: { id: string; title: string; startAt: string; endAt: string; contactId?: string; ownerUserId?: string }[];
   availability: { day: number }[];
   onSelectDay: (date: Date) => void;
 }) {
-  const { deleteAppointment } = useStore();
+  const { deleteAppointment, members } = useStore();
+  // Each team member's colour (the same one their meetings have on the company Google Calendar).
+  const colorOf = (a: { ownerUserId?: string }) => {
+    const m = a.ownerUserId ? members.find((x) => x.userId === a.ownerUserId) : undefined;
+    return m?.calendarColor ? GOOGLE_EVENT_COLORS[m.calendarColor - 1] : undefined;
+  };
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const today = new Date();
 
@@ -437,7 +445,8 @@ function MonthCalendar({
                 {shown.map((a) => (
                   <span
                     key={a.id}
-                    className="text-[10px] leading-tight px-1 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 truncate"
+                    className="text-[10px] leading-tight px-1 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 truncate border-s-2"
+                    style={colorOf(a) ? { borderColor: colorOf(a), backgroundColor: `${colorOf(a)}22` } : undefined}
                   >
                     {new Date(a.startAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })} {a.title}
                   </span>

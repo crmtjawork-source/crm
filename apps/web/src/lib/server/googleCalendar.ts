@@ -173,12 +173,14 @@ export async function processCalendarJobs(db: Db, origin: string): Promise<numbe
         const { data: u } = await db.from("users").select("full_name, email").eq("id", a.owner_user_id).maybeSingle();
         agent = u?.full_name || u?.email || null;
       }
+      // Meetings brought in from the old calendar never invite anyone.
+      const sendUpdates = a.silent_sync ? "none" : "all";
       // Invite the lead once: from the company calendar when the business has one
       // connected (the invitation comes from the company), otherwise from the agent's own calendar.
       let inviteEmail: string | null = null;
       const email = typeof contact?.email === "string" ? contact.email.trim() : "";
       if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        inviteEmail = email;
+        inviteEmail = a.silent_sync ? null : email;
       }
       let colorId: number | null = null;
       if (a.owner_user_id) {
@@ -190,14 +192,14 @@ export async function processCalendarJobs(db: Db, origin: string): Promise<numbe
       let eventId = a[idColumn] as string | null;
       if (eventId) {
         try {
-          await gcal(token, "PATCH", `calendars/${cal}/events/${encodeURIComponent(eventId)}?sendUpdates=all`, body);
+          await gcal(token, "PATCH", `calendars/${cal}/events/${encodeURIComponent(eventId)}?sendUpdates=${sendUpdates}`, body);
         } catch (e) {
           if ((e as { status?: number }).status !== 404) throw e;
           eventId = null; // deleted in Google — create it again
         }
       }
       if (!eventId) {
-        const created = await gcal(token, "POST", `calendars/${cal}/events?sendUpdates=all`, body);
+        const created = await gcal(token, "POST", `calendars/${cal}/events?sendUpdates=${sendUpdates}`, body);
         await db.from("appointments").update({ [idColumn]: created?.id ?? null }).eq("id", a.id);
       }
       await db.from("calendar_connections").update({ last_error: null }).eq("id", conn.id);
@@ -212,4 +214,15 @@ export async function processCalendarJobs(db: Db, origin: string): Promise<numbe
     }
   }
   return done;
+}
+
+// Used by the one-off import of an old calendar: finds the Google event an imported copy became (by its iCalUID).
+export async function findCompanyEventByICalUid(db: Db, orgId: string, iCalUid: string): Promise<string | null> {
+  const conn = await companyConnection(db, orgId);
+  if (!conn) return null;
+  const token = await accessToken(db, conn.id);
+  const cal = encodeURIComponent(conn.calendar_id);
+  const res = await gcal(token, "GET", `calendars/${cal}/events?iCalUID=${encodeURIComponent(iCalUid)}&maxResults=5`);
+  const item = (res?.items as Row[] | undefined)?.find((e) => e.status !== "cancelled");
+  return item?.id ?? null;
 }

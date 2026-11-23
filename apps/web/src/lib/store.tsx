@@ -828,6 +828,7 @@ export function StoreProvider({
             email: m.users?.email ?? "",
             role: m.role as MemberRole,
             roleId: m.role_id ?? undefined,
+            userId: m.user_id ?? undefined,
             calendarColor: m.calendar_color ?? undefined,
             status: "active",
             createdAt: m.created_at,
