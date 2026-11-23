@@ -4,9 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { matchesSearch, stageField, type FieldValue as Value } from "@/lib/objects";
+import { formatValue, matchesSearch, stageField, type FieldValue as Value } from "@/lib/objects";
+import { supabase } from "@/lib/supabaseClient";
 import { recordTitles, updateRecord, useRecords } from "@/lib/useRecords";
 import { FieldValue } from "@/components/objects/FieldValue";
+import { StatusPill } from "@/components/objects/StatusPill";
 import { NewRecordSheet } from "@/components/objects/NewRecordSheet";
 import type { CrmRecord } from "@/lib/types";
 import { buildRecordFilterFields } from "@/lib/leadFilters";
@@ -25,7 +27,8 @@ const field = "px-2 py-1.5 text-sm rounded-lg border border-neutral-200 dark:bor
 export default function ObjectListPage() {
   const { typeId } = useParams<{ typeId: string }>();
   const router = useRouter();
-  const { objectTypes, members, contacts, loading, currentMemberId } = useStore();
+  const { objectTypes, members, contacts, loading, currentMemberId, orgId } = useStore();
+  const me = members.find((m) => m.id === currentMemberId);
   const type = objectTypes.find((t) => t.id === typeId);
   const { records } = useRecords(type);
   const stage = type ? stageField(type) : undefined;
@@ -70,7 +73,15 @@ export default function ObjectListPage() {
 
   async function moveTo(r: CrmRecord, value: string) {
     if (!stage || r.data[stage.key] === value) return;
+    const before = formatValue(stage, r.data[stage.key] as Value);
     await updateRecord(type!, r, { [stage.key]: value });
+    // Same timeline entry as changing it on the record page.
+    await supabase.from("activities").insert({
+      org_id: orgId,
+      record_id: r.id,
+      type: "stage_change",
+      text: `${stage.label}: ${before ? `${before} ← ` : ""}${formatValue(stage, value)}${me ? ` (${me.name})` : ""}`,
+    });
   }
 
   return (
@@ -191,7 +202,11 @@ export default function ObjectListPage() {
                   <td className="px-3 py-2 font-medium whitespace-nowrap">{r.title || "ללא שם"}</td>
                   {columns.map((c) => (
                     <td key={c.id} className="px-3 py-2 whitespace-nowrap max-w-64 truncate">
-                      <FieldValue field={c} value={r.data[c.key] as Value} members={members} recordTitles={titles} contactNames={contactNames} relationTypeId={c.relationTypeId} />
+                      {stage && c.key === stage.key ? (
+                        <StatusPill field={c} value={r.data[c.key] as Value} onChange={(v) => moveTo(r, v)} />
+                      ) : (
+                        <FieldValue field={c} value={r.data[c.key] as Value} members={members} recordTitles={titles} contactNames={contactNames} relationTypeId={c.relationTypeId} />
+                      )}
                     </td>
                   ))}
                 </tr>

@@ -11,6 +11,7 @@ import { formatValue, stageField, type FieldValue as Value } from "@/lib/objects
 import { deleteRecord, mapRecord, recordTitles, updateRecord } from "@/lib/useRecords";
 import { FieldValue } from "@/components/objects/FieldValue";
 import { FieldInput } from "@/components/objects/FieldInput";
+import { StatusPill } from "@/components/objects/StatusPill";
 import { MatchPanel } from "@/components/objects/MatchPanel";
 import { useMatchingConfig } from "@/lib/useMatchingConfig";
 import { NewRecordSheet } from "@/components/objects/NewRecordSheet";
@@ -132,7 +133,13 @@ export default function RecordPage() {
     <div className="max-w-5xl">
       <BackLink fallback={`/o/${type.id}`} label={`חזרה ל${type.name}`} className="mb-2" />
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        <h1 className="text-2xl font-bold me-auto">{r.title || "ללא שם"}</h1>
+        <h1 className="text-2xl font-bold">{r.title || "ללא שם"}</h1>
+        {stage && stage.options.length > 0 && !editing && (
+          <span className="me-auto">
+            <StatusPill field={stage} value={r.data[stage.key] as Value} onChange={setStage} large />
+          </span>
+        )}
+        {(!stage || stage.options.length === 0 || editing) && <span className="me-auto" />}
         {r.contactId && (
           <Link href={`/contacts/${r.contactId}`} className="text-sm text-sky-600 dark:text-sky-400 hover:underline">
             הליד: {contactNames[r.contactId] ?? "פתיחה"}
