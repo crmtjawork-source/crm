@@ -172,13 +172,13 @@ export async function processCalendarJobs(db: Db, origin: string): Promise<numbe
         const { data: u } = await db.from("users").select("full_name, email").eq("id", a.owner_user_id).maybeSingle();
         agent = u?.full_name || u?.email || null;
       }
-      // Invite the lead — from the agent's own calendar; from the company
-      // calendar only when the agent has none (so the lead gets one invite).
+      // Invite the lead once: from the company calendar when the business has one
+      // connected (the invitation comes from the company), otherwise from the agent's own calendar.
       let inviteEmail: string | null = null;
       const email = typeof contact?.email === "string" ? contact.email.trim() : "";
       if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         inviteEmail = email;
-        if (company && (await connectionFor(db, a.owner_user_id))) inviteEmail = null;
+        if (!company && (await companyConnection(db, job.org_id ?? a.org_id))) inviteEmail = null;
       }
       const body = eventBody(a, contact, origin, agent, inviteEmail);
       const idColumn = company ? "company_google_event_id" : "google_event_id";

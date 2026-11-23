@@ -13,6 +13,8 @@ import { MeetingSheet } from "./MeetingSheet";
 // A "no answer N" handling status (also the short "ללמ N" spelling, and "ללמ קבענו").
 export const NO_ANSWER_STATUS = /^((ללא מענה|ללמ) ?\d|ללמ קבענו)/;
 export const STAGE_FOR = { noAnswer: "ללא מענה", meeting: "נקבעה פגישה", afterMeeting: "אחרי פגישה" };
+// The meeting stage is called "נקבעה פגישה" in some pipelines and "תואמה פגישה" in others.
+export const stageNameMatches = (stageName: string, key: string) => (key === STAGE_FOR.meeting ? [key, "תואמה פגישה"] : [key]).some((k) => stageName.includes(k));
 
 type Composer = { templateId?: string; appointment?: Appointment } | null;
 
@@ -36,7 +38,7 @@ export function useLeadActions(contact: Contact, { openMeeting = false } = {}) {
   // An active automation on entering this stage sends the message itself.
   function stageAutomated(stageName: string): boolean {
     const opp = opportunities.find((o) => o.contactId === contact.id && o.status === "open");
-    const stage = pipelines.find((p) => p.id === opp?.pipelineId)?.stages.find((st) => st.name.includes(stageName));
+    const stage = pipelines.find((p) => p.id === opp?.pipelineId)?.stages.find((st) => stageNameMatches(st.name, stageName));
     return Boolean(
       stage && automations.some((a) => a.active && a.trigger.type === "stage_change" && a.trigger.stageId === stage.id && a.steps.some((st) => st.type === "send_message"))
     );
@@ -45,7 +47,7 @@ export function useLeadActions(contact: Contact, { openMeeting = false } = {}) {
   async function moveTo(stageName: string, onlyFromFirst = false): Promise<boolean> {
     const opp = opportunities.find((o) => o.contactId === contact.id && o.status === "open");
     const pipeline = opp && pipelines.find((p) => p.id === opp.pipelineId);
-    const target = pipeline?.stages.find((s) => s.name.includes(stageName));
+    const target = pipeline?.stages.find((s) => stageNameMatches(s.name, stageName));
     if (!opp || !pipeline || !target || opp.stageId === target.id) return false;
     if (onlyFromFirst && pipeline.stages[0]?.id !== opp.stageId) return false;
     return moveOpportunity(opp.id, target.id);

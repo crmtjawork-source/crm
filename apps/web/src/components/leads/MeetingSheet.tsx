@@ -31,6 +31,7 @@ export function MeetingSheet({
   const [date, setDate] = useState(() => localDay(new Date(Date.now() + 86400000)));
   const [time, setTime] = useState("11:00");
   const [where, setWhere] = useState("");
+  const [email, setEmail] = useState(contact.email ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -75,7 +76,11 @@ export function MeetingSheet({
         const { scheduled } = await apiPost<{ scheduled: Record<string, unknown>[] }>(`/api/leads/${contact.id}/schedule`, { items: queued });
         addScheduledMessages(scheduled);
       }
-      if (contact.noAnswerCount) await updateContact(contact.id, { noAnswerCount: 0 });
+      const cleanEmail = email.trim();
+      const patch: { noAnswerCount?: number; email?: string } = {};
+      if (contact.noAnswerCount) patch.noAnswerCount = 0;
+      if (cleanEmail && cleanEmail !== (contact.email ?? "")) patch.email = cleanEmail;
+      if (Object.keys(patch).length) await updateContact(contact.id, patch);
       onScheduled(appointment, isOnlineMeeting(type.name));
     } catch (err) {
       setError(err instanceof Error ? err.message : "קביעת הפגישה נכשלה");
@@ -120,10 +125,14 @@ export function MeetingSheet({
               ? "הפגישה תיכנס ליומן, הליד יעבור לשלב \"נקבעה פגישה\", אישור הפגישה יישלח עכשיו מהוואטסאפ שלך, והתזכורות (3 ימים לפני, יום לפני ובבוקר הפגישה) יישלחו לבד בזמן."
               : "הפגישה תיכנס ליומן והליד יעבור לשלב \"נקבעה פגישה\". הוואטסאפ האישי שלך לא מחובר, ולכן תזכורות הפגישה (3 ימים לפני, יום לפני ובבוקר הפגישה) לא יישלחו — כדאי לחבר אותו."}
           </p>
+          <label className="block text-xs">
+            <span className="block text-neutral-500 mb-1">מייל הליד (לשליחת זימון ליומן שלו)</span>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} dir="ltr" placeholder="name@example.com" className={input} />
+          </label>
           <p className="text-xs text-neutral-400 leading-relaxed">
-            {contact.email
-              ? `אם היומן שלך בגוגל מחובר, תישלח הזמנה ליומן אל ${contact.email}.`
-              : "לליד אין כתובת מייל, ולכן לא תישלח לו הזמנה ליומן (הפגישה עצמה תיכנס ליומן שלך כרגיל). אפשר להוסיף מייל בכרטיס הליד."}
+            {email.trim()
+              ? `הפגישה תיכנס ליומן החברה, ותישלח הזמנה ליומן אל ${email.trim()}.`
+              : "בלי כתובת מייל לא תישלח לליד הזמנה ליומן. הפגישה עצמה תיכנס ליומן החברה כרגיל."}
           </p>
           {error && <p className="text-xs text-red-500">{error}</p>}
           <button type="submit" disabled={busy} className="w-full py-2.5 rounded-lg bg-tint text-white text-sm font-medium disabled:opacity-50">

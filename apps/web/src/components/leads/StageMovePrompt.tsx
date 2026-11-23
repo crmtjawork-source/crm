@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Contact, Opportunity } from "@/lib/types";
 import { Sheet } from "@/components/ui/Sheet";
-import { STAGE_FOR, useLeadActions } from "./useLeadActions";
+import { STAGE_FOR, stageNameMatches, useLeadActions } from "./useLeadActions";
 
 type Kind = keyof typeof STAGE_FOR;
 type Prompt = { key: number; contact: Contact; kind: Kind } | { key: number; contact: Contact; kind: "lost"; opp: Opportunity; prevStageId: string };
@@ -29,7 +29,7 @@ export function useStageMovePrompt() {
       if (lead) setPrompt({ key: Date.now(), contact: lead, kind: "lost", opp, prevStageId: fresh ? "" : opp.stageId });
       return;
     }
-    const kind = (Object.keys(STAGE_FOR) as Kind[]).find((k) => stageName.includes(STAGE_FOR[k]));
+    const kind = (Object.keys(STAGE_FOR) as Kind[]).find((k) => stageNameMatches(stageName, STAGE_FOR[k]));
     const contact = contacts.find((c) => c.id === opp.contactId);
     // Moving a lead into "no answer" sends nothing by itself — the message goes
     // out only once the agent picks a "no answer N" status (see StatusSelect).
