@@ -157,6 +157,8 @@ type Store = State & {
   setOpportunityStatus: (opportunityId: string, status: OpportunityStatus, lostReason?: string) => Promise<void>;
   // Returns false when the move did not happen (e.g. a stage gate still has missing requirements).
   moveOpportunity: (opportunityId: string, stageId: string, opts?: { quiet?: boolean }) => Promise<boolean>;
+  // Runs the automations of the stage the lead's open deal is in now (used once a meeting was saved after the move).
+  runStageAutomations: (contactId: string) => Promise<void>;
 
   addNote: (contactId: string, text: string) => Promise<void>;
   updateNote: (activityId: string, text: string) => Promise<void>;
@@ -1228,7 +1230,8 @@ export function StoreProvider({
     const opp = mapOpportunity(data);
     setState((s) => ({ ...s, opportunities: upsertById(s.opportunities, opp) }));
     // A deal entering a stage is a stage change too (same as moving into it).
-    await runAutomations("stage_change", o.contactId, { pipelineId: o.pipelineId, stageId: o.stageId });
+    const enteredName = state.pipelines.find((p) => p.id === o.pipelineId)?.stages.find((st) => st.id === o.stageId)?.name ?? "";
+    if (!(await waitsForMeeting(o.contactId, enteredName))) await runAutomations("stage_change", o.contactId, { pipelineId: o.pipelineId, stageId: o.stageId });
     return opp;
   };
 
@@ -1257,6 +1260,20 @@ export function StoreProvider({
   const deleteOpportunity: Store["deleteOpportunity"] = async (opportunityId) => {
     await supabase.from("opportunities").delete().eq("id", opportunityId);
     setState((s) => ({ ...s, opportunities: s.opportunities.filter((o) => o.id !== opportunityId) }));
+  };
+
+  // Moving a lead into the "meeting set" stage from a list / board / dropdown happens BEFORE the meeting is
+  // scheduled (the meeting form opens right after). An automation there confirms the meeting, so it has to wait
+  // until the meeting exists — it is run by runStageAutomations once the meeting is saved.
+  async function waitsForMeeting(contactId: string, stageName: string): Promise<boolean> {
+    if (!["נקבעה פגישה", "תואמה פגישה"].some((k) => stageName.includes(k))) return false;
+    const { data } = await supabase.from("appointments").select("id").eq("contact_id", contactId).gt("end_at", new Date().toISOString()).limit(1);
+    return !(data && data.length);
+  }
+
+  const runStageAutomations: Store["runStageAutomations"] = async (contactId) => {
+    const { data } = await supabase.from("opportunities").select("pipeline_id, stage_id").eq("contact_id", contactId).eq("status", "open").limit(1).maybeSingle();
+    if (data) await runAutomations("stage_change", contactId, { pipelineId: data.pipeline_id, stageId: data.stage_id });
   };
 
   const moveOpportunity: Store["moveOpportunity"] = async (opportunityId, stageId, opts) => {
@@ -1299,7 +1316,7 @@ export function StoreProvider({
       opportunities: data ? s.opportunities.map((o) => (o.id === opportunityId ? mapOpportunity(data) : o)) : s.opportunities,
       activities: activityRow ? upsertById(s.activities, mapActivity(activityRow)) : s.activities,
     }));
-    await runAutomations("stage_change", opp.contactId, { pipelineId: opp.pipelineId, stageId });
+    if (!(await waitsForMeeting(opp.contactId, stageName))) await runAutomations("stage_change", opp.contactId, { pipelineId: opp.pipelineId, stageId });
     return true;
   };
 
@@ -2311,6 +2328,7 @@ export function StoreProvider({
         deleteOpportunity,
         setOpportunityStatus,
         moveOpportunity,
+        runStageAutomations,
         addNote,
         updateNote,
         deleteNote,

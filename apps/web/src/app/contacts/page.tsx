@@ -106,7 +106,8 @@ function ContactsList() {
       if (owner === "mine" && ownerEmail !== myEmail) return false;
       if (owner === "none" && ownerEmail) return false;
       if (!["all", "mine", "none"].includes(owner) && ownerEmail !== owner) return false;
-      return matches(c);
+      // The "new leads" banner link shows exactly those leads, whatever advanced filter this tab remembers.
+      return newOnly || matches(c);
     })
     .sort((a, b) => (sortBy === "activity" ? b.lastActivityAt.localeCompare(a.lastActivityAt) : b.createdAt.localeCompare(a.createdAt)));
 

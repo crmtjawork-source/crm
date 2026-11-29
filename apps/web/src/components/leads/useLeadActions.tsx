@@ -22,7 +22,7 @@ type Composer = { templateId?: string; appointment?: Appointment } | null;
 // card's buttons and by moving a lead between pipeline stages. `moved` means
 // the deal is already in the action's stage (it was just dragged there).
 export function useLeadActions(contact: Contact, { openMeeting = false } = {}) {
-  const { opportunities, pipelines, messageTemplates, afterMeetingChannelId, members, currentMemberId, leadStatuses, automations, moveOpportunity, updateContact, addNote, setHandlingStatus } =
+  const { opportunities, pipelines, messageTemplates, afterMeetingChannelId, members, currentMemberId, leadStatuses, automations, moveOpportunity, runStageAutomations, updateContact, addNote, setHandlingStatus } =
     useStore();
   const [composer, setComposer] = useState<Composer>(null);
   const [scheduling, setScheduling] = useState<{ moved: boolean } | null>(openMeeting ? { moved: true } : null);
@@ -144,6 +144,8 @@ export function useLeadActions(contact: Contact, { openMeeting = false } = {}) {
             const moved = scheduling.moved;
             setScheduling(null);
             // Automations send from the agent's WhatsApp or the business number.
+            // Moved into the stage before the meeting existed: its automation was held back until now.
+            if (moved) await runStageAutomations(contact.id);
             if ((moved || (await moveTo(STAGE_FOR.meeting))) && stageAutomated(STAGE_FOR.meeting)) {
               setNotice({ ok: true, text: `הפגישה נקבעה — ${sentNotice(stageAutomation(STAGE_FOR.meeting), "אישור הפגישה נשלח באוטומציה")}` });
               return;

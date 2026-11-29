@@ -26,7 +26,7 @@ export function LeadHero({ contact, canDelete, onEdit, onDelete }: { contact: Co
 
   const chip = "inline-flex items-center gap-1.5 rounded-full bg-black/[.05] dark:bg-white/10 px-2.5 py-1 text-xs text-neutral-600 dark:text-neutral-300";
   return (
-    <div className="mb-5">
+    <div className="mb-5 min-w-0 w-full">
       <div className="flex items-start gap-4">
         <div className="grid h-16 w-16 shrink-0 place-items-center rounded-full text-xl font-semibold text-white shadow-sm" style={{ backgroundColor: color }} aria-hidden>
           {initials(contact.name)}
