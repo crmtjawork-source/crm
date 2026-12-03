@@ -19,6 +19,7 @@ import { IntegrationsSettings } from "./IntegrationsSettings";
 import { PaymentSettings } from "./PaymentSettings";
 import { AiSettings } from "./AiSettings";
 import { TelephonySettings } from "./TelephonySettings";
+import { ApiSettings } from "./ApiSettings";
 
 // The settings area: each entry is one page in the settings sidebar.
 // `business` sections are only for roles that include "settings".
@@ -68,5 +69,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { slug: "telephony", label: "טלפוניה והקלטות", group: "תקשורת ומסמכים", business: true, render: (a) => <TelephonySettings isAdmin={a} /> },
   { slug: "wa-groups", label: "קבוצות וואטסאפ", group: "תקשורת ומסמכים", business: true, render: (a) => <WaGroupsSettings isAdmin={a} /> },
   { slug: "ai", label: "תמלול וסיכום AI", group: "תקשורת ומסמכים", business: true, render: (a) => <AiSettings isAdmin={a} /> },
+  { slug: "api", label: "חיבור כלים (API)", group: "ניהול", business: true, render: (a) => <ApiSettings isAdmin={a} /> },
   { slug: "roles", label: "תפקידים והרשאות", group: "ניהול", business: true, render: (a) => <RolesSettings isAdmin={a} /> },
 ];
