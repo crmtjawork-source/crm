@@ -86,12 +86,11 @@ export function MatchingSettings({ isAdmin }: { isAdmin: boolean }) {
         <h3 className="text-sm font-semibold">נוסחת המימון</h3>
         <div className="grid sm:grid-cols-2 gap-3">
           {row("אחוז מימון מהמחיר המבוקש", num(draft.formula.ltv, (n) => setF({ ltv: n }), "0.01"), "ברירת מחדל 0.75")}
-          {row("גודל יחידה (₪)", num(draft.formula.unitSize, (n) => setF({ unitSize: n })), "ההלוואה מחולקת ליחידות בגודל הזה (ברירת מחדל 100,000)")}
           {row("תשלום חודשי ליחידה (₪)", num(draft.formula.perUnit, (n) => setF({ perUnit: n })), "ברירת מחדל 525")}
           {row("חריגה מותרת מיכולת הלקוח", num(draft.formula.tolerance, (n) => setF({ tolerance: n }), "0.01"), "0.10 = עד 10% מעל")}
         </div>
         <p className="text-xs text-neutral-500 bg-neutral-50 dark:bg-neutral-900 rounded-lg p-2">
-          תשלום חודשי = מחיר מבוקש × {draft.formula.ltv} ÷ {draft.formula.unitSize.toLocaleString("he-IL")} × {draft.formula.perUnit}. תזרים = שכירות − תשלום חודשי. נכס מתאים כשהתזרים השלילי לא עולה על יכולת הלקוח × {1 + draft.formula.tolerance}.
+          תשלום חודשי = מחיר מבוקש × {draft.formula.ltv}, מחולק ב-10 שוב ושוב עד שהמספר חד-ספרתי (למשל 750,000 ← 7.5), × {draft.formula.perUnit}. תזרים = שכירות − תשלום חודשי. נכס מתאים כשהתזרים השלילי לא עולה על יכולת הלקוח × {1 + draft.formula.tolerance}.
         </p>
       </section>
 

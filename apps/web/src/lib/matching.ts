@@ -9,8 +9,7 @@ export type MatchingConfig = {
   clientTypeId?: string;
   formula: {
     ltv: number; // share of the asking price that is financed (0.75)
-    unitSize: number; // the loan is split into units of this size (100,000 ₪)
-    perUnit: number; // monthly payment per unit (525 ₪)
+    perUnit: number; // monthly payment per unit (525 ₪); the number of units = the loan divided by 10 until it is a single digit
     tolerance: number; // how far above the client's capacity still counts (0.10)
   };
   property: {
@@ -31,7 +30,7 @@ export type MatchingConfig = {
 };
 
 export const DEFAULT_MATCHING: MatchingConfig = {
-  formula: { ltv: 0.75, unitSize: 100000, perUnit: 525, tolerance: 0.1 },
+  formula: { ltv: 0.75, perUnit: 525, tolerance: 0.1 },
   property: { excludedStatuses: [] },
   client: {},
 };
@@ -44,7 +43,6 @@ export function normalizeConfig(raw: unknown): MatchingConfig {
     clientTypeId: c.clientTypeId,
     formula: {
       ltv: num(c.formula?.ltv, 0.75),
-      unitSize: Math.max(1, num(c.formula?.unitSize, 100000)),
       perUnit: num(c.formula?.perUnit, 525),
       tolerance: num(c.formula?.tolerance, 0.1),
     },
@@ -62,9 +60,16 @@ const toNum = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-// Monthly financing cost of a property: price × LTV, split into units, each unit costing `perUnit`.
+// Units of a loan: divide by 10 until the number is a single digit (750,000 → 7.5, 1,500,000 → 1.5, 75,000 → 7.5).
+export function loanUnits(loan: number): number {
+  let n = Math.abs(loan);
+  while (n >= 10) n /= 10;
+  return n;
+}
+
+// Monthly financing cost of a property: price × LTV, reduced to units, each unit costing `perUnit`.
 export function monthlyPayment(price: number, f: MatchingConfig["formula"]): number {
-  return (price * f.ltv * (f.perUnit)) / f.unitSize;
+  return loanUnits(price * f.ltv) * f.perUnit;
 }
 
 export type MatchCheck = { label: string; ok: boolean | null; detail?: string };
