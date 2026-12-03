@@ -54,10 +54,8 @@ $$;
 create trigger contacts_touch before update on contacts for each row execute function touch_contact();
 create index contacts_org_updated_idx on contacts (org_id, updated_at desc);
 
--- The other tool's id for this lead / record. Unique per business, so "create or update by external id" is safe.
-alter table contacts add column external_ref text;
-create unique index contacts_org_external_ref_key on contacts (org_id, external_ref) where external_ref is not null;
-create unique index records_type_external_ref_key on records (object_type_id, external_ref) where external_ref is not null;
+-- (contacts.external_ref / records.external_ref, each unique per business, already exist from the Fireberry import
+-- and are what "create or update by external id" uses.)
 
 -- Keep the audit log to 30 days.
 do $$ begin
