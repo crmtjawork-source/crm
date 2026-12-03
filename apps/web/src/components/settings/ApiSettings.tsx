@@ -261,6 +261,20 @@ curl ${base}/objects -H "Authorization: Bearer crm_…"
 curl "${base}/objects/<table id or name>/records?limit=50" -H "Authorization: Bearer crm_…"
 curl -X POST ${base}/objects/<table>/records -H "Authorization: Bearer crm_…" -H "Content-Type: application/json" \\
   -d '{"external_ref":"X-7","data":{"<field key>":"value"}}'`}</pre>
+        <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
+          <a href={`${base}/docs`} target="_blank" rel="noreferrer" className="text-sky-600 hover:underline">
+            מסמך התיעוד המלא
+          </a>
+          <a href={`${base}/openapi.json`} target="_blank" rel="noreferrer" className="text-sky-600 hover:underline">
+            OpenAPI (ל-Make, Zapier, n8n)
+          </a>
+          <CopyButton
+            text={`You can read and edit data in our CRM through its REST API. First read the guide at ${base}/docs (OpenAPI: ${base}/openapi.json). Authenticate every request with the header "Authorization: Bearer <API KEY>" (I will give you the key). Start with GET ${base}/me and GET ${base}/objects to see what you may access, and use field keys exactly as listed there.`}
+            label="העתקת הוראות לכלי AI"
+            className="!text-xs"
+          />
+          <span className="text-neutral-400">← מדביקים לכלי AI (ואת המפתח נותנים לו בנפרד) והוא יודע לבד מה למשוך ואיך</span>
+        </div>
         <p className="text-[11px] text-neutral-400">
           נקודות קצה: GET/POST /leads · GET/PATCH /leads/:id · GET/POST /leads/:id/notes · GET /objects · GET/POST /objects/:table/records · GET/PATCH /objects/:table/records/:id. עד 300 בקשות בדקה למפתח. שגיאות חוזרות כ-JSON עם code ו-message.
         </p>
