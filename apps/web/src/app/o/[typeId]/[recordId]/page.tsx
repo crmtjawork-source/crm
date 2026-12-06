@@ -13,6 +13,7 @@ import { FieldValue } from "@/components/objects/FieldValue";
 import { FieldInput } from "@/components/objects/FieldInput";
 import { StatusPill } from "@/components/objects/StatusPill";
 import { MatchPanel } from "@/components/objects/MatchPanel";
+import { normalizePhone } from "@/lib/phone";
 import { useMatchingConfig } from "@/lib/useMatchingConfig";
 import { NewRecordSheet } from "@/components/objects/NewRecordSheet";
 import { LeadCalls } from "@/components/leads/LeadCalls";
@@ -86,6 +87,15 @@ export default function RecordPage() {
   }, [recordId]);
 
   const rec = record && record !== "missing" ? record : null;
+  // The lead behind this record: the stored link, or else the lead with the same phone number
+  // (records imported or created before the lead existed have no stored link).
+  const leadId = useMemo(() => {
+    if (!rec) return null;
+    if (rec.contactId) return rec.contactId;
+    const digits = (type?.fields ?? []).filter((f) => f.type === "phone").map((f) => normalizePhone(String(rec.data[f.key] ?? ""))).filter((d): d is string => !!d);
+    if (!digits.length) return null;
+    return contacts.find((c) => digits.includes(normalizePhone(c.phone) ?? ""))?.id ?? null;
+  }, [rec, type, contacts]);
   useEffect(() => {
     if (!rec || !type) return;
     recordTitles(type.fields.filter((f) => f.type === "relation").map((f) => String(rec.data[f.key] ?? ""))).then(setTitles);
@@ -143,9 +153,9 @@ export default function RecordPage() {
           </span>
         )}
         {(!stage || stage.options.length === 0 || editing) && <span className="me-auto" />}
-        {r.contactId && (
-          <Link href={`/contacts/${r.contactId}`} className="text-sm text-sky-600 dark:text-sky-400 hover:underline">
-            הליד: {contactNames[r.contactId] ?? "פתיחה"}
+        {leadId && (
+          <Link href={`/contacts/${leadId}`} className="text-sm text-sky-600 dark:text-sky-400 hover:underline">
+            הליד: {contactNames[leadId] ?? "פתיחה"}
           </Link>
         )}
         {!editing && <ShareButton record={r} type={type} />}
@@ -196,7 +206,7 @@ export default function RecordPage() {
           <MatchPanel type={type} record={r} onChanged={setRecord} />
           <RelatedRecords type={type} record={r} />
           <FilesSection recordId={r.id} />
-          {r.contactId ? <LeadCalls contactId={r.contactId} /> : <LeadCalls recordId={r.id} />}
+          {leadId ? <LeadCalls contactId={leadId} /> : <LeadCalls recordId={r.id} />}
           {isAdmin && (
             <button
               onClick={async () => {

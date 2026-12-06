@@ -3,7 +3,7 @@
 import { confirmAction } from "@/lib/confirm";
 import { useState } from "react";
 import Link from "next/link";
-import type { Opportunity, Pipeline } from "@/lib/types";
+import type { Opportunity, OpportunityStatus, Pipeline } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { useStageMovePrompt } from "@/components/leads/StageMovePrompt";
 import { colorAt } from "@/components/ui/ColorChip";
@@ -14,16 +14,26 @@ import { EditLeadSheet } from "@/components/leads/EditLeadSheet";
 import { ColumnPicker } from "@/components/ColumnPicker";
 import { buildLeadCols, formatEntered, useColumnPrefs, type LeadCol } from "@/lib/leadColumns";
 
-export function PipelineTable({ pipeline, search = "", filter }: { pipeline: Pipeline; search?: string; filter?: (o: Opportunity) => boolean }) {
-  const { opportunities, contacts, moveOpportunity, deleteOpportunity, members, currentMemberId, leadFields, campaigns } = useStore();
+const OUTCOME_LABEL: Record<OpportunityStatus, string> = { open: "פתוחה", won: "נסגרה", lost: "לא נסגרה עסקה", abandoned: "בוטלה" };
+const OUTCOME_CLASS: Record<OpportunityStatus, string> = {
+  open: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  won: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  lost: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  abandoned: "bg-neutral-500/15 text-neutral-600 dark:text-neutral-300",
+};
+
+// `status`: which deals to list. While searching, every outcome is included so any lead ever can be found.
+export function PipelineTable({ pipeline, search = "", filter, status = "open" }: { pipeline: Pipeline; search?: string; filter?: (o: Opportunity) => boolean; status?: OpportunityStatus | "all" }) {
+  const { opportunities, contacts, moveOpportunity, setOpportunityStatus, deleteOpportunity, members, currentMemberId, leadFields, campaigns } = useStore();
   const stagePrompt = useStageMovePrompt();
   const canDelete = members.find((m) => m.id === currentMemberId)?.role !== "agent";
   const needle = search.trim().toLowerCase();
   const digits = needle.replace(/\D/g, "");
   const flagged = new Set(contacts.filter(needsAssignment).map((c) => c.id));
   const unassignedFirst = (a: Opportunity, b: Opportunity) => Number(flagged.has(b.contactId)) - Number(flagged.has(a.contactId));
+  const shown: OpportunityStatus | "all" = needle ? "all" : status;
   const rows = opportunities
-    .filter((o) => o.pipelineId === pipeline.id && o.status === "open")
+    .filter((o) => o.pipelineId === pipeline.id && (shown === "all" || o.status === shown))
     .filter((o) => {
       if (!needle && filter && !filter(o)) return false; // searching beats filtering
       if (!needle) return true;
@@ -47,6 +57,14 @@ export function PipelineTable({ pipeline, search = "", filter }: { pipeline: Pip
           if (!o) return null;
           const i = pipeline.stages.findIndex((st) => st.id === o.stageId);
           const color = colorAt(pipeline.stages[i]?.color, i);
+          if (o.status !== "open") {
+            return (
+              <span className="on-tint-text inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs" style={{ backgroundColor: `${color}1f`, "--c": color } as React.CSSProperties}>
+                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
+                {pipeline.stages[i]?.name ?? "—"}
+              </span>
+            );
+          }
           return (
             <span className="on-tint-text relative inline-flex items-center gap-1 rounded-full ps-2 pe-1 py-0.5 text-xs" style={{ backgroundColor: `${color}1f`, "--c": color } as React.CSSProperties}>
               <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
@@ -69,16 +87,28 @@ export function PipelineTable({ pipeline, search = "", filter }: { pipeline: Pip
           );
         },
       },
+      { id: "outcome", label: "תוצאה", group: dealGroup, mobile: true, nowrap: true, cell: (_c, o) => (o ? <span className={`rounded-full px-2 py-0.5 text-xs ${OUTCOME_CLASS[o.status]}`}>{OUTCOME_LABEL[o.status]}</span> : null) },
       { id: "value", label: "שווי", group: dealGroup, mobile: true, cell: (_c, o) => (o && o.value > 0 ? <span className="text-neutral-600 dark:text-neutral-400">₪{o.value.toLocaleString("he-IL")}</span> : <span className="text-neutral-400">—</span>) },
       { id: "lostReason", label: "סיבת אי-סגירה", group: dealGroup, cell: (_c, o) => (o?.lostReason ? <span className="text-neutral-600 dark:text-neutral-400">{o.lostReason}</span> : <span className="text-neutral-400">—</span>) },
       { id: "dealCreated", label: "נפתחה ב", group: dealGroup, nowrap: true, cell: (_c, o) => (o ? <span dir="ltr" className="text-neutral-600 dark:text-neutral-400">{formatEntered(o.createdAt)}</span> : null) },
       { id: "stageChangedAt", label: "עברה שלב ב", group: dealGroup, nowrap: true, cell: (_c, o) => (o ? <span dir="ltr" className="text-neutral-600 dark:text-neutral-400">{formatEntered(o.stageChangedAt)}</span> : null) },
     ] satisfies LeadCol[],
   });
-  const colPrefs = useColumnPrefs(`pipeline:${pipeline.id}`, catalog, ["phone", "stage", "handlingStatus", "createdAt", "owner", "tags", "value"]);
+  const ended = status !== "open";
+  const colPrefs = useColumnPrefs(ended ? `pipeline:${pipeline.id}:ended` : `pipeline:${pipeline.id}`, catalog, ended ? ["phone", "outcome", "lostReason", "stageChangedAt", "owner", "handlingStatus", "value"] : ["phone", "stage", "handlingStatus", "createdAt", "owner", "tags", "value"]);
   const colSpan = colPrefs.columns.length + 3;
   const [editingId, setEditingId] = useState<string | null>(null);
+  // Thousands of ended deals: draw a page at a time (the open list stays whole, as before).
+  const [limit, setLimit] = useState(300);
+  const visible = shown === "open" ? rows : rows.slice(0, limit);
   const [selected, setSelected] = useState<Set<string>>(new Set()); // lead ids
+  // Back to work: the deal is open again, in the follow-up stage when the pipeline has one.
+  async function reopen(o: Opportunity) {
+    const followUp = pipeline.stages.find((st) => st.name.includes("פולו"));
+    await setOpportunityStatus(o.id, "open");
+    if (followUp && followUp.id !== o.stageId) await moveOpportunity(o.id, followUp.id, { quiet: true });
+  }
+  const hasOpenDeal = (contactId: string) => opportunities.some((x) => x.contactId === contactId && x.pipelineId === pipeline.id && x.status === "open");
   async function handleDelete(id: string) {
     if ((await confirmAction("למחוק את ההזדמנות הזו?"))) deleteOpportunity(id);
   }
@@ -86,7 +116,9 @@ export function PipelineTable({ pipeline, search = "", filter }: { pipeline: Pip
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
-        <span className="text-sm text-neutral-500">{rows.length} עסקאות פתוחות</span>
+        <span className="text-sm text-neutral-500">
+          {rows.length.toLocaleString("he-IL")} {needle || shown === "all" ? "עסקאות מכל תוצאה" : { open: "עסקאות פתוחות", lost: "עסקאות שלא נסגרו", won: "עסקאות שנסגרו", abandoned: "עסקאות שבוטלו" }[shown]}
+        </span>
         <ColumnPicker catalog={catalog} ids={colPrefs.ids} onChange={colPrefs.setIds} onReset={colPrefs.reset} isDefault={colPrefs.isDefault} fixed="ליד" />
       </div>
       <div className="rounded-2xl bg-white dark:bg-neutral-900 border border-black/[.06] dark:border-white/10 shadow-sm overflow-hidden overflow-x-auto">
@@ -111,7 +143,7 @@ export function PipelineTable({ pipeline, search = "", filter }: { pipeline: Pip
           </tr>
         </thead>
         <tbody>
-          {rows.map((o) => {
+          {visible.map((o) => {
             const lead = contacts.find((x) => x.id === o.contactId);
             return (
               <tr key={o.id} className={`border-t border-neutral-200 dark:border-neutral-800 group ${lead && needsAssignment(lead) ? "bg-amber-50/70 dark:bg-amber-950/20 hover:bg-amber-50 dark:hover:bg-amber-950/30" : "hover:bg-neutral-50 dark:hover:bg-neutral-900"}`}>
@@ -129,6 +161,16 @@ export function PipelineTable({ pipeline, search = "", filter }: { pipeline: Pip
                   </td>
                 ))}
                 <td className="px-4 py-3 text-left whitespace-nowrap md:opacity-0 md:group-hover:opacity-100">
+                  {o.status !== "open" && (
+                    <button
+                      onClick={() => reopen(o)}
+                      disabled={hasOpenDeal(o.contactId)}
+                      title={hasOpenDeal(o.contactId) ? "לליד הזה כבר יש עסקה פתוחה" : "פתיחה מחדש (בשלב פולו-אפ)"}
+                      className="text-sky-600 dark:text-sky-400 hover:underline disabled:opacity-40 disabled:no-underline text-xs me-2"
+                    >
+                      החזרה לפעילות
+                    </button>
+                  )}
                   <button onClick={() => setEditingId(o.id)} className="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 text-xs me-2">
                     עריכה
                   </button>
@@ -141,10 +183,19 @@ export function PipelineTable({ pipeline, search = "", filter }: { pipeline: Pip
               </tr>
             );
           })}
+          {visible.length < rows.length && (
+            <tr>
+              <td colSpan={colSpan} className="px-4 py-3 text-center">
+                <button onClick={() => setLimit((n) => n + 300)} className="text-sm text-sky-600 dark:text-sky-400 hover:underline">
+                  הצגת עוד 300 (נותרו {(rows.length - visible.length).toLocaleString("he-IL")}) — או צמצמו בחיפוש
+                </button>
+              </td>
+            </tr>
+          )}
           {rows.length === 0 && (
             <tr>
               <td colSpan={colSpan} className="px-4 py-6 text-center text-neutral-400">
-                אין הזדמנויות פתוחות בפייפליין הזה.
+                {shown === "open" ? "אין הזדמנויות פתוחות בפייפליין הזה." : "אין עסקאות מתאימות."}
               </td>
             </tr>
           )}

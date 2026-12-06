@@ -10,6 +10,16 @@ import { downloadCsv } from "@/lib/exportCsv";
 import { buildDealFilterFields, buildFilterFields } from "@/lib/leadFilters";
 import { useRecordFilter } from "@/components/FilterBar";
 import { RecentSearchInput } from "@/components/RecentSearchInput";
+import type { OpportunityStatus } from "@/lib/types";
+
+type Outcome = OpportunityStatus | "all";
+const OUTCOMES: { id: Outcome; label: string }[] = [
+  { id: "open", label: "פתוחות" },
+  { id: "lost", label: "לא נסגרה עסקה" },
+  { id: "won", label: "נסגרו" },
+  { id: "abandoned", label: "בוטלו" },
+  { id: "all", label: "הכל" },
+];
 
 // @dnd-kit's internal id generator (useUniqueId) is a module-level counter
 // that never resets between requests on a long-lived server process, so
@@ -46,6 +56,9 @@ export default function PipelinePage() {
   const pipeline = pipelines.find((p) => p.id === pipelineId) ?? pipelines[0];
 
   const [view, setViewState] = useState<"board" | "table">(() => (remembered("view") === "table" ? "table" : "board"));
+  // Which deals the list shows: open ones by default, or every deal that ended in a given way.
+  const [outcome, setOutcomeState] = useState<Outcome>(() => (OUTCOMES.some((x) => x.id === remembered("outcome")) ? (remembered("outcome") as Outcome) : "open"));
+  const setOutcome = (v: Outcome) => (setOutcomeState(v), remember("outcome", v));
   const [search, setSearchState] = useState(() => remembered("search") ?? "");
   const setPipelineId = (v: string) => (setPipelineIdState(v), remember("pipeline", v));
   const setView = (v: "board" | "table") => (setViewState(v), remember("view", v));
@@ -227,18 +240,37 @@ export default function PipelinePage() {
         {dealFilter.controls}
       </div>
       {dealFilter.chips}
+      <div className="flex flex-wrap items-center gap-1.5 mb-3" role="tablist" aria-label="תוצאת העסקה">
+        {OUTCOMES.map((x) => {
+          const n = opportunities.filter((o) => o.pipelineId === pipeline.id && (x.id === "all" || o.status === x.id)).length;
+          return (
+            <button
+              key={x.id}
+              role="tab"
+              aria-selected={outcome === x.id}
+              onClick={() => setOutcome(x.id)}
+              className={`text-sm px-3 py-1 rounded-full border ${outcome === x.id ? "bg-tint text-white border-transparent" : "border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300"}`}
+            >
+              {x.label} <span className="opacity-70">{n.toLocaleString("he-IL")}</span>
+            </button>
+          );
+        })}
+      </div>
       {search.trim() && (
         <p className="mb-3 text-xs text-neutral-500">
-          מוצגות תוצאות החיפוש בפייפליין הזה (עסקאות פתוחות) — הסינון לא חל בזמן חיפוש.{" "}
+          {view === "board" && outcome === "open"
+            ? "מוצגות תוצאות החיפוש בפייפליין הזה (עסקאות פתוחות)"
+            : "החיפוש בטבלה כולל עסקאות מכל תוצאה (פתוחות, לא נסגרה עסקה, נסגרו ובוטלו)"}{" "}
+          — הסינון לא חל בזמן חיפוש.{" "}
           <Link href={`/contacts?q=${encodeURIComponent(search.trim())}`} className="underline">
             חיפוש בכל הלידים, כולל סגורים ובפייפליינים אחרים
           </Link>
         </p>
       )}
-      {view === "board" ? (
+      {view === "board" && outcome === "open" ? (
         <PipelineBoard pipeline={pipeline} search={search} filter={dealFilter.matches} />
       ) : (
-        <PipelineTable pipeline={pipeline} search={search} filter={dealFilter.matches} />
+        <PipelineTable pipeline={pipeline} search={search} filter={dealFilter.matches} status={outcome} />
       )}
     </div>
   );
