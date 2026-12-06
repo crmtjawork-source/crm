@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, CircleDollarSign, Flag, TrendingUp, UserPlus, Users, type LucideIcon } from "lucide-react";
+import { CheckCircle2, CircleDollarSign, Flag, TrendingUp, UserPlus, Users, XCircle, type LucideIcon } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { colorAt } from "@/components/ui/ColorChip";
 import { needsAssignment } from "@/components/leads/OwnerSelect";
@@ -15,12 +15,42 @@ export default function DashboardPage() {
   const me = members.find((m) => m.id === currentMemberId);
   const today = dayKey(new Date());
 
+  // Every deal counted once, whatever its outcome: this page summarises the whole sales pipeline, not just the open part.
   const open = opportunities.filter((o) => o.status === "open");
   const won = opportunities.filter((o) => o.status === "won");
+  const lost = opportunities.filter((o) => o.status === "lost");
+  const abandoned = opportunities.filter((o) => o.status === "abandoned");
   const decided = opportunities.length - open.length;
   const openValue = open.reduce((s, o) => s + o.value, 0);
+  const wonValue = won.reduce((s, o) => s + o.value, 0);
   // Close rate among decided deals: open ones haven't had a chance yet.
   const closeRate = decided ? Math.round((won.length / decided) * 1000) / 10 : 0;
+  const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 1000) / 10}%` : "0%");
+  const outcomes = [
+    { key: "open", label: "פתוחות", count: open.length, color: "#0a84ff" },
+    { key: "won", label: "נסגרו", count: won.length, color: "#30d158" },
+    { key: "lost", label: "לא נסגרו", count: lost.length, color: "#8e8e93" },
+    { key: "abandoned", label: "בוטלו", count: abandoned.length, color: "#ff453a" },
+  ];
+
+  // Leads split by a key (source, owner): how many came in, how many have an open deal, how many closed.
+  const wonLeadIds = new Set(won.map((o) => o.contactId));
+  const openLeadIds = new Set(open.map((o) => o.contactId));
+  function splitBy(keyOf: (c: (typeof contacts)[number]) => string) {
+    const rows = new Map<string, { label: string; leads: number; open: number; won: number }>();
+    for (const c of contacts) {
+      const label = keyOf(c);
+      const r = rows.get(label) ?? { label, leads: 0, open: 0, won: 0 };
+      r.leads++;
+      if (openLeadIds.has(c.id)) r.open++;
+      if (wonLeadIds.has(c.id)) r.won++;
+      rows.set(label, r);
+    }
+    return [...rows.values()].sort((a, b) => b.leads - a.leads);
+  }
+  const memberName = (email?: string) => (email ? members.find((m) => m.email.toLowerCase() === email.toLowerCase())?.name ?? email : "ללא בעלים");
+  const bySource = splitBy((c) => c.source?.trim() || "לא ידוע").slice(0, 10);
+  const byOwner = splitBy((c) => memberName(c.ownerEmail)).slice(0, 10);
   const monthStart = today.slice(0, 7);
   const wonThisMonth = won.filter((o) => (o.closedAt ?? o.stageChangedAt).slice(0, 7) === monthStart);
 
@@ -73,11 +103,12 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        <Stat icon={Users} color="#0a84ff" label="לידים" value={contacts.length.toLocaleString("he-IL")} hint={newToday ? `${newToday} חדשים היום` : "אין חדשים היום"} />
-        <Stat icon={CircleDollarSign} color="#ff9f0a" label="שווי פתוח" value={ils(openValue)} hint={`${open.length} הזדמנויות פתוחות`} />
-        <Stat icon={Flag} color="#30d158" label="נסגרו החודש" value={String(wonThisMonth.length)} hint={ils(wonThisMonth.reduce((s, o) => s + o.value, 0))} />
-        <Stat icon={TrendingUp} color="#bf5af2" label="אחוז סגירה" value={`${closeRate}%`} hint={`${won.length} מתוך ${decided} שהוכרעו`} />
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+        <Stat icon={Users} color="#0a84ff" label="סה״כ לידים" value={contacts.length.toLocaleString("he-IL")} hint={`${opportunities.length.toLocaleString("he-IL")} עסקאות · ${newToday ? `${newToday} חדשים היום` : "אין חדשים היום"}`} />
+        <Stat icon={CircleDollarSign} color="#ff9f0a" label="פתוחות" value={open.length.toLocaleString("he-IL")} hint={openValue ? `שווי ${ils(openValue)}` : `${pct(open.length, opportunities.length)} מהעסקאות`} />
+        <Stat icon={Flag} color="#30d158" label="סה״כ נסגרו" value={won.length.toLocaleString("he-IL")} hint={wonValue ? ils(wonValue) : `החודש: ${wonThisMonth.length}`} />
+        <Stat icon={XCircle} color="#8e8e93" label="לא נסגרו" value={lost.length.toLocaleString("he-IL")} hint={abandoned.length ? `ועוד ${abandoned.length} בוטלו` : "עסקאות שהוכרעו ללא סגירה"} />
+        <Stat icon={TrendingUp} color="#bf5af2" label="אחוז סגירה" value={`${closeRate}%`} hint={`${won.length} מתוך ${decided.toLocaleString("he-IL")} שהוכרעו`} />
       </div>
 
       {unassigned > 0 && (
@@ -88,9 +119,30 @@ export default function DashboardPage() {
         </Link>
       )}
 
+      <section className={`${card} p-5 mb-4`}>
+        <h2 className="text-sm font-semibold text-neutral-500 mb-4">כל העסקאות: איפה הן עומדות</h2>
+        <div className="flex h-3 rounded-full overflow-hidden bg-black/[.06] dark:bg-white/10" role="img" aria-label="התפלגות העסקאות לפי תוצאה">
+          {outcomes.map((o) => (
+            <div key={o.key} style={{ width: `${(o.count / Math.max(1, opportunities.length)) * 100}%`, backgroundColor: o.color }} />
+          ))}
+        </div>
+        <ul className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+          {outcomes.map((o) => (
+            <li key={o.key} className="text-sm">
+              <div className="flex items-center gap-2 text-neutral-500">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: o.color }} aria-hidden />
+                {o.label}
+              </div>
+              <div className="text-xl font-bold tabular-nums">{o.count.toLocaleString("he-IL")}</div>
+              <div className="text-xs text-neutral-400">{pct(o.count, opportunities.length)}</div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <div className="grid lg:grid-cols-5 gap-4">
         <section className={`${card} p-5 lg:col-span-3`}>
-          <h2 className="text-sm font-semibold text-neutral-500 mb-4">הזדמנויות פתוחות לפי שלב</h2>
+          <h2 className="text-sm font-semibold text-neutral-500 mb-4">עסקאות פתוחות: כמה בכל שלב</h2>
           {stages.length === 0 ? (
             <p className="text-sm text-neutral-400">עוד אין שלבים.</p>
           ) : (
@@ -101,6 +153,7 @@ export default function DashboardPage() {
                     <span className="font-medium">{s.label}</span>
                     <span className="text-neutral-500 tabular-nums">
                       {s.count}
+                      {open.length > 0 && <span className="text-neutral-400"> · {pct(s.count, open.length)}</span>}
                       {s.value > 0 && <span className="text-neutral-400"> · {ils(s.value)}</span>}
                     </span>
                   </div>
@@ -126,6 +179,9 @@ export default function DashboardPage() {
             ))}
           </div>
         </section>
+
+        <SplitTable title="הלידים לפי מקור" first="מקור" rows={bySource} />
+        <SplitTable title="הלידים לפי איש מכירות" first="בעלים" rows={byOwner} />
 
         <section className={`${card} p-5 lg:col-span-5`}>
           <div className="flex items-baseline justify-between mb-3">
@@ -186,5 +242,39 @@ function Stat({ icon: Icon, color, label, value, hint }: { icon: LucideIcon; col
       <div className="text-2xl font-bold tracking-tight tabular-nums">{value}</div>
       <div className="text-xs text-neutral-400 mt-1">{hint}</div>
     </div>
+  );
+}
+
+type SplitRow = { label: string; leads: number; open: number; won: number };
+
+function SplitTable({ title, first, rows }: { title: string; first: string; rows: SplitRow[] }) {
+  return (
+    <section className={`${card} p-5 lg:col-span-5`}>
+      <h2 className="text-sm font-semibold text-neutral-500 mb-3">{title}</h2>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-xs text-neutral-400 text-start">
+              <th className="font-medium text-start pb-2">{first}</th>
+              <th className="font-medium text-start pb-2">לידים</th>
+              <th className="font-medium text-start pb-2">עם עסקה פתוחה</th>
+              <th className="font-medium text-start pb-2">נסגרו</th>
+              <th className="font-medium text-start pb-2">אחוז סגירה</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-black/[.06] dark:divide-white/10">
+            {rows.map((r) => (
+              <tr key={r.label}>
+                <td className="py-2 font-medium">{r.label}</td>
+                <td className="py-2 tabular-nums">{r.leads.toLocaleString("he-IL")}</td>
+                <td className="py-2 tabular-nums text-neutral-500">{r.open.toLocaleString("he-IL")}</td>
+                <td className="py-2 tabular-nums text-neutral-500">{r.won.toLocaleString("he-IL")}</td>
+                <td className="py-2 tabular-nums text-neutral-500">{r.leads ? `${Math.round((r.won / r.leads) * 1000) / 10}%` : "0%"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
