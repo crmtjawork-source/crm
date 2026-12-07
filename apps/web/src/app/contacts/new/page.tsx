@@ -7,7 +7,10 @@ import { BackLink } from "@/components/BackLink";
 
 export default function NewContactPage() {
   const router = useRouter();
-  const { addContact } = useStore();
+  const { addContact, automations } = useStore();
+  // Only offered when the business has an active "new lead" automation to skip.
+  const hasNewLeadAutomation = automations.some((a) => a.active && a.trigger.type === "new_contact");
+  const [runAutomations, setRunAutomations] = useState(true);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -24,6 +27,7 @@ export default function NewContactPage() {
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
         source: source.trim() || undefined,
+        runAutomations: hasNewLeadAutomation ? runAutomations : undefined,
       });
       router.push(`/contacts/${contact.id}`);
     } catch (err) {
@@ -41,6 +45,15 @@ export default function NewContactPage() {
         <Field label="טלפון" value={phone} onChange={setPhone} dir="ltr" />
         <Field label="אימייל" value={email} onChange={setEmail} dir="ltr" />
         <Field label="מקור" value={source} onChange={setSource} placeholder="פייסבוק, אתר, הפניה…" />
+        {hasNewLeadAutomation && (
+          <label className="flex items-start gap-2 text-sm text-neutral-600 dark:text-neutral-300">
+            <input type="checkbox" checked={runAutomations} onChange={(e) => setRunAutomations(e.target.checked)} className="mt-1" />
+            <span>
+              להפעיל את אוטומציית &quot;ליד חדש&quot; על הליד הזה
+              <span className="block text-xs text-neutral-400">בלי סימון, לא תישלח הודעת פתיחה ולא ירוצו שאר הפעולות של האוטומציה.</span>
+            </span>
+          </label>
+        )}
         <button
           type="submit"
           disabled={busy}

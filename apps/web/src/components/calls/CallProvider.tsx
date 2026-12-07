@@ -12,7 +12,7 @@ import { AfterCallFlow } from "./AfterCallSheet";
 // The call the agent just started from the CRM (a tel: link) and has not
 // reported on yet. Kept in this browser so it survives the phone app taking
 // over the screen (mobile) and a reload on the way back.
-export type PendingCall = { callId: string | null; contactId: string; startedAt: number };
+export type PendingCall = { callId: string | null; contactId: string; startedAt: number; prompted?: boolean };
 
 const KEY = "crm.pendingCall";
 const STALE_MS = 6 * 60 * 60_000;
@@ -52,20 +52,33 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [pending]);
 
   // Back from the call (tab focused again, or the page reloaded): ask how it went.
+  // The sheet pops up on its own only ONCE per call; after it was closed, the
+  // bottom bar ("תיעוד השיחה") is the way back in, so switching windows never
+  // brings it up again.
   useEffect(() => {
+    const autoOpen = () => {
+      const cur = read() ?? pendingRef.current;
+      if (!cur || cur.prompted) return;
+      const marked = { ...cur, prompted: true };
+      pendingRef.current = marked;
+      write(marked);
+      setPending(marked);
+      setOpen(true);
+    };
     const stored = read();
     if (stored) {
       // After a reload the call is already over, as far as we can tell.
       queueMicrotask(() => {
         setPending(stored);
-        if (Date.now() - stored.startedAt > RETURN_AFTER_MS * 2) setOpen(true);
+        pendingRef.current = stored;
+        if (Date.now() - stored.startedAt > RETURN_AFTER_MS * 2) autoOpen();
       });
     }
     const away = () => {
       if (pendingRef.current && leftAt.current === null) leftAt.current = Date.now();
     };
     const back = () => {
-      if (leftAt.current !== null && pendingRef.current && Date.now() - leftAt.current > RETURN_AFTER_MS) setOpen(true);
+      if (leftAt.current !== null && pendingRef.current && Date.now() - leftAt.current > RETURN_AFTER_MS) autoOpen();
       leftAt.current = null;
     };
     const onVisibility = () => (document.visibilityState === "hidden" ? away() : back());

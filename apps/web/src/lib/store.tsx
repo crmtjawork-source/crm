@@ -142,7 +142,8 @@ type ImportRow = { name: string; phone?: string; email?: string; source?: string
 type Store = State & {
   loading: boolean;
   orgId: string;
-  addContact: (c: { name: string; phone?: string; email?: string; source?: string }) => Promise<Contact>;
+  // runAutomations: false skips the "new lead" automations (a lead an agent adds by hand).
+  addContact: (c: { name: string; phone?: string; email?: string; source?: string; runAutomations?: boolean }) => Promise<Contact>;
   getContact: (id: string) => Contact | undefined;
   updateContact: (contactId: string, patch: ContactPatch) => Promise<void>;
   deleteContact: (contactId: string) => Promise<void>;
@@ -1099,7 +1100,7 @@ export function StoreProvider({
     if (error || !data) throw error;
     const contact = mapContact(data);
     setState((s) => ({ ...s, contacts: upsertById(s.contacts, contact) }));
-    await runAutomations("new_contact", contact.id);
+    if (c.runAutomations !== false) await runAutomations("new_contact", contact.id);
     return contact;
   };
 
