@@ -142,7 +142,7 @@ type ImportRow = { name: string; phone?: string; email?: string; source?: string
 type Store = State & {
   loading: boolean;
   orgId: string;
-  // runAutomations: false skips the "new lead" automations (a lead an agent adds by hand).
+  // runAutomations: true fires the "new lead" automations. Only for leads that come in (forms); a lead an agent adds by hand never does.
   addContact: (c: { name: string; phone?: string; email?: string; source?: string; runAutomations?: boolean }) => Promise<Contact>;
   getContact: (id: string) => Contact | undefined;
   updateContact: (contactId: string, patch: ContactPatch) => Promise<void>;
@@ -1100,7 +1100,7 @@ export function StoreProvider({
     if (error || !data) throw error;
     const contact = mapContact(data);
     setState((s) => ({ ...s, contacts: upsertById(s.contacts, contact) }));
-    if (c.runAutomations !== false) await runAutomations("new_contact", contact.id);
+    if (c.runAutomations === true) await runAutomations("new_contact", contact.id);
     return contact;
   };
 
@@ -1675,6 +1675,7 @@ export function StoreProvider({
       phone: phoneField ? values[phoneField.key]?.trim() || undefined : undefined,
       email: emailField ? values[emailField.key]?.trim() || undefined : undefined,
       source: form.name,
+      runAutomations: true,
     });
     if (Object.keys(extraFields).length) await updateContactFields(contact.id, extraFields);
     return contact;
