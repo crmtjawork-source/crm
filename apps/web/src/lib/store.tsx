@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { supabase } from "./supabaseClient";
+import { toLocalPhone } from "./phone";
 import { apiPost } from "./api";
 import { missingGates, openGateDialog, parseGateError, type MissingGate } from "./gates";
 import type {
@@ -1094,7 +1095,7 @@ export function StoreProvider({
   const addContact: Store["addContact"] = async (c) => {
     const { data, error } = await supabase
       .from("contacts")
-      .insert({ org_id: orgId, name: c.name, phone: c.phone, email: c.email, source: c.source })
+      .insert({ org_id: orgId, name: c.name, phone: toLocalPhone(c.phone) ?? undefined, email: c.email, source: c.source })
       .select()
       .single();
     if (error || !data) throw error;

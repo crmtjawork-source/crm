@@ -1,6 +1,6 @@
 import "server-only";
 import type { Db } from "./supabaseAdmin";
-import { normalizePhone } from "./phone";
+import { normalizePhone, toLocalPhone } from "./phone";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
@@ -40,7 +40,9 @@ export async function resolveCampaign(db: Db, orgId: string, c: InboundLead["cam
 // an existing lead by phone, then email (unless the org opens a new lead per
 // submission); otherwise create one. The first campaign and tracking data
 // that brought the lead are kept (first touch).
-export async function upsertInboundLead(db: Db, orgId: string, lead: InboundLead): Promise<{ contactId: string; created: boolean }> {
+export async function upsertInboundLead(db: Db, orgId: string, input: InboundLead): Promise<{ contactId: string; created: boolean }> {
+  // Stored in the plain Israeli form (05…), whatever the form / platform sent (972…, +972…).
+  const lead: InboundLead = { ...input, phone: toLocalPhone(input.phone) ?? undefined };
   const campaignId = (await resolveCampaign(db, orgId, lead.campaign)) ?? lead.defaultCampaignId ?? null;
   const fields = lead.fields ?? {};
   const attribution = lead.attribution ?? {};

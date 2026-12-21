@@ -1,6 +1,7 @@
 import "server-only";
 import type { Db } from "./supabaseAdmin";
 import { ApiError } from "./apiAuth";
+import { toLocalPhone } from "./phone";
 
 // Shared by the /api/v1 lead routes: how a lead looks to an API client, and how a change to one is applied.
 
@@ -113,7 +114,7 @@ export async function leadChanges(db: Db, orgId: string, body: Record<string, un
     if (!name) throw new ApiError(400, "invalid_field", "name לא יכול להיות ריק");
     update.name = name;
   }
-  if ("phone" in body) update.phone = str(body.phone, "phone", 40);
+  if ("phone" in body) update.phone = toLocalPhone(str(body.phone, "phone", 40));
   if ("email" in body) update.email = str(body.email, "email", 200);
   if ("external_ref" in body) update.external_ref = str(body.external_ref, "external_ref", 200);
   if ("source" in body) update.source = str(body.source, "source", 100);

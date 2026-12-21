@@ -1,6 +1,6 @@
 import "server-only";
 import type { Db } from "../supabaseAdmin";
-import { normalizePhone } from "../phone";
+import { normalizePhone, toLocalPhone } from "../phone";
 import { describeWhatsAppMessage, findOrCreateConversation, preview } from "../whatsapp";
 import { cancelWaitingRunsOnReply } from "../automations";
 
@@ -47,7 +47,7 @@ async function findOrCreateContact(
   }
   const { data, error } = await db
     .from("contacts")
-    .insert({ org_id: orgId, name: profileName || `+${digits}`, phone: `+${digits}`, source })
+    .insert({ org_id: orgId, name: profileName || `+${digits}`, phone: toLocalPhone(`+${digits}`), source })
     .select("id, name")
     .single();
   if (error || !data) throw error ?? new Error("יצירת ליד נכשלה");

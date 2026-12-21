@@ -14,7 +14,7 @@ function AddTaskSheet({ contact, onClose }: { contact: Contact; onClose: () => v
   const { addTask, members, currentMemberId } = useStore();
   const me = members.find((m) => m.id === currentMemberId);
   const [title, setTitle] = useState("");
-  const [due, setDue] = useState(() => localDay(new Date(Date.now() + 86400000)));
+  const [due, setDue] = useState(() => localDay(new Date()));
   const [dueTime, setDueTime] = useState("");
   const [assignee, setAssignee] = useState(me?.name ?? "");
   const [busy, setBusy] = useState(false);

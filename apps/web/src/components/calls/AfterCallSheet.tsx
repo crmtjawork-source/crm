@@ -37,7 +37,7 @@ export function AfterCallFlow({ contact, pending, onDone, onCancel, onLater }: {
   const [note, setNote] = useState("");
   const [minutes, setMinutes] = useState("");
   const [follow, setFollow] = useState<(typeof FOLLOW_UPS)[number]["id"]>("none");
-  const [date, setDate] = useState(isoDay(1));
+  const [date, setDate] = useState(isoDay(0));
   const [title, setTitle] = useState(`שיחת מעקב — ${contact.name}`);
   const [markNoAnswer, setMarkNoAnswer] = useState(true);
   const [busy, setBusy] = useState(false);
