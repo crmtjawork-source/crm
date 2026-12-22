@@ -1,4 +1,4 @@
-import { handle, leadsLevel, requireLevel, readJson, ApiError } from "@/lib/server/apiAuth";
+import { handle, tasksLevel, requireLevel, readJson, ApiError } from "@/lib/server/apiAuth";
 import { publicTask, taskChanges, TASK_COLUMNS } from "@/lib/server/apiTasks";
 
 // GET   /api/v1/tasks/:id
@@ -15,16 +15,16 @@ async function find(ctx: Parameters<Parameters<typeof handle>[1]>[0], id: string
 
 export function GET(request: Request, route: RouteContext<"/api/v1/tasks/[id]">) {
   return handle(request, async (ctx) => {
-    requireLevel(leadsLevel(ctx.permissions), "read", "משימות");
+    requireLevel(tasksLevel(ctx), "read", "משימות");
     return publicTask(await find(ctx, (await route.params).id));
   });
 }
 
 export function PATCH(request: Request, route: RouteContext<"/api/v1/tasks/[id]">) {
   return handle(request, async (ctx) => {
-    requireLevel(leadsLevel(ctx.permissions), "write", "משימות");
+    requireLevel(tasksLevel(ctx), "write", "משימות");
     const current = await find(ctx, (await route.params).id);
-    const changes = await taskChanges(ctx.db, ctx.orgId, await readJson(request), current);
+    const changes = await taskChanges(ctx.db, ctx.orgId, await readJson(request), ctx.user, current);
     if (!Object.keys(changes).length) throw new ApiError(400, "invalid_body", "אין שדות לעדכון");
     const { data, error } = await ctx.db.from("tasks").update(changes).eq("id", current.id).select(TASK_COLUMNS).single();
     if (error) throw error;

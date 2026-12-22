@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import { nextAfterLogin } from "@/lib/oauthClients";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,7 +23,7 @@ export default function LoginPage() {
       if (mode === "signin") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        router.push("/dashboard");
+        router.push(nextAfterLogin(window.location.search) ?? "/dashboard");
       } else {
         const { data, error } = await supabase.auth.signUp({ email, password });
         if (error) throw error;

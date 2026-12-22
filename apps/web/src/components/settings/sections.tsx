@@ -20,6 +20,7 @@ import { PaymentSettings } from "./PaymentSettings";
 import { AiSettings } from "./AiSettings";
 import { TelephonySettings } from "./TelephonySettings";
 import { ApiSettings } from "./ApiSettings";
+import { ClaudeSettings } from "./ClaudeSettings";
 
 // The settings area: each entry is one page in the settings sidebar.
 // `business` sections are only for roles that include "settings".
@@ -46,6 +47,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     ),
   },
   { slug: "my-whatsapp", label: "הוואטסאפ שלי", group: "אישי", business: false, render: (a) => <PersonalWhatsAppSettings isAdmin={a} /> },
+  { slug: "claude", label: "חיבור Claude", group: "אישי", business: false, render: () => <ClaudeSettings /> },
   { slug: "objects", label: "טבלאות ואובייקטים", group: "נתונים וכרטיסים", business: true, render: (a) => <ObjectsSettings isAdmin={a} /> },
   { slug: "matching", label: "התאמת לקוחות לנכסים", group: "נתונים וכרטיסים", business: true, render: (a) => <MatchingSettings isAdmin={a} /> },
   { slug: "lead-fields", label: "שדות בכרטיס הליד", group: "נתונים וכרטיסים", business: true, render: (a) => <LeadFieldsSettings isAdmin={a} /> },

@@ -6,14 +6,30 @@
 - כתובת: `https://<הדומיין>/api/mcp` (POST בלבד, בלי סשנים)
 - אימות: `Authorization: Bearer crm_…` (מפתח מהגדרות ← API; מפתח עם הרשאת **קריאה** מספיק לכלי הקריאה; כלי הכתיבה דורשים מפתח עם הרשאת **כתיבה**. מומלץ מפתח נפרד לכל עובד/כלי)
 
-## חיבור ב-claude.ai / אפליקציית Claude
-1. claude.ai/customize/connectors ← Add ← Add custom connector, ולהדביק את הכתובת.
-2. בכניסה לבחור **API key**, וב-Send as לבחור **Authorization: Bearer** ולהדביק את המפתח בלבד.
-   אם אין אפשרות API key: לבחור No sign-in, ותחת Request headers להוסיף `authorization` עם הערך `Bearer crm_…`.
-3. בחשבון Team/Enterprise רק Owner מוסיף (Organization settings ← Connectors), והמפתח משותף לכל מי שמשתמש במחבר.
-4. להחלפת מפתח: להסיר את המחבר ולהוסיף מחדש.
+## שתי דרכים להתחבר
+| | חיבור אישי (OAuth) | מפתח API |
+|---|---|---|
+| למי | לעובדים | לכלים אחרים ולאוטומציות |
+| מה רואים | רק מה שהתפקיד מאפשר ב-CRM (RLS במסד) | כל מה שהמפתח מאפשר, בכל הארגון |
+| מי רשום על הפעולה | העובד | שם המפתח |
+| ניתוק | הגדרות ← חיבור Claude | הגדרות ← חיבור כלים (API) |
+
+## חיבור אישי ב-Claude
+1. claude.ai/customize/connectors ← Add custom connector, ולהדביק את הכתובת. בלי מפתח.
+2. נפתח ה-CRM: מתחברים עם המשתמש הרגיל ומאשרים.
+
+בחשבון Team/Enterprise ה-Owner מוסיף את המחבר פעם אחת, וכל עובד מתחבר עם המשתמש שלו.
+
+## הפעלה חד-פעמית ב-Supabase
+שרת ההתחברות הוא Supabase Auth (OAuth 2.1 Server, בטא). ב-Dashboard:
+1. Authentication ← URL Configuration: ה-Site URL הוא הדומיין של ה-CRM.
+2. Authentication ← OAuth Server: להפעיל, ולהגדיר Authorization Path = `/oauth/consent`.
+3. באותו מסך: להפעיל Dynamic Client Registration (כך Claude נרשם לבד).
+
+אפליקציות זרות יכולות להירשם, אבל מסך האישור חוסם כל כתובת חזרה שאינה claude.ai, claude.com או המחשב המקומי (`src/lib/oauthClients.ts`).
 
 ## חיבור ב-Claude Code
+חיבור אישי: `claude mcp add --transport http crm https://<הדומיין>/api/mcp`, ואז `/mcp` ← Authenticate. עם מפתח:
 ```bash
 claude mcp add --transport http crm https://<הדומיין>/api/mcp --header "Authorization: Bearer crm_…"
 ```
@@ -40,6 +56,6 @@ claude mcp add --transport http crm https://<הדומיין>/api/mcp --header "A
 נקודות הקצה החדשות ב-API: `GET/POST /api/v1/tasks`, `GET/PATCH /api/v1/tasks/{id}`, ופרמטר `run_automations:false` ב-`POST /api/v1/leads`.
 
 ## מגבלות
-- אין יומן/פגישות והסכמים, ואין העברת שלב של ליד. זה שלב 3.
-- אימות במפתח ולא ב-OAuth: כל מי שמשתמש באותו מחבר פועל עם אותו מפתח ואותן הרשאות. זהות אישית לכל עובד דורשת OAuth (שלב 3).
+- אין יומן/פגישות והסכמים, ואין העברת שלב של ליד. 
+- טוקן של אפליקציה מחוברת עובד רק מול ה-MCP ו-`/api/v1`, ונחסם בנתיבים הפנימיים של האפליקציה (שליחת וואטסאפ, הגדרות). ב-Supabase עצמו אין לו scopes מצומצמים: הוא שווה להרשאות העובד.
 - הקוד: `src/app/api/mcp/route.ts` (פרוטוקול) ו-`src/lib/server/mcp.ts` (הכלים; כל כלי קורא ל-route של `/api/v1` בתוך התהליך).

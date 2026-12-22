@@ -1,12 +1,13 @@
 import { authenticate, ApiError } from "@/lib/server/apiAuth";
+import { resourceMetadataUrl } from "@/lib/server/mcpOAuth";
 import { TOOLS, toolByName, toolResult } from "@/lib/server/mcp";
 
 // MCP server (Streamable HTTP, stateless, JSON responses) — lets Claude (Cowork, claude.ai, Claude Code)
-// work with the CRM. Read tools plus careful write tools (notes, tasks, lead / record updates), authenticated
-// with a normal CRM API key (Authorization: Bearer crm_…): the key's read / write permissions decide what Claude
-// can see and change.
+// work with the CRM. Read tools plus careful write tools (notes, tasks, lead / record updates).
 //
-//   claude mcp add --transport http crm https://<host>/api/mcp --header "Authorization: Bearer crm_…"
+// Two ways in (see apiAuth.ts):
+//   a team member, by OAuth: a 401 points the client to Supabase Auth, and everything runs with that member's role;
+//   an API key (Authorization: Bearer crm_…): the key's read / write permissions decide.
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,7 @@ async function answer(msg: RpcRequest, auth: string): Promise<unknown | null> {
         instructions:
           "גישה ל-CRM של הארגון: לידים, הערות, משימות וטבלאות דינמיות (לקוחות, נכסים). התחילו ב-whoami כדי לראות מה מותר, " +
           "ו-list_tables כדי להכיר את הטבלאות והשדות. הנתונים בעברית; מספרי טלפון נשמרים בפורמט 05XXXXXXXX. " +
+          "בחיבור אישי רואים ומשנים רק מה שהתפקיד של העובד מאפשר ב-CRM; ליד שלא נמצא יכול להיות ליד שאין אליו גישה. " +
           "כלי הכתיבה משנים נתונים אמיתיים של עסק חי: לפני כתיבה ודאו עם המשתמש מה בדיוק ישונה, אל תיצרו לידים או משימות 'על ספק', " +
           "ואל תנחשו מזהים — חפשו קודם. אין כלי מחיקה, שליחת הודעות ללידים או העברת עסקה בין שלבים.",
       });
@@ -70,7 +72,8 @@ export async function POST(request: Request) {
     if (err instanceof ApiError) {
       return Response.json(fail(null, -32001, err.message), {
         status: err.status,
-        headers: { ...NO_STORE, "WWW-Authenticate": 'Bearer realm="crm"' },
+        // 401 → the client reads this address, finds the login server, and starts the OAuth sign-in.
+        headers: { ...NO_STORE, ...(err.status === 401 ? { "WWW-Authenticate": `Bearer resource_metadata="${resourceMetadataUrl(request)}"` } : {}) },
       });
     }
     throw err;

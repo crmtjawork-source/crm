@@ -4,6 +4,7 @@ import { leadChanges, registerFieldNames, serializeLeads } from "@/lib/server/ap
 import { upsertInboundLead } from "@/lib/server/leads";
 import { triggerAutomations } from "@/lib/server/automations";
 import { sendPendingPushes } from "@/lib/server/push";
+import { supabaseAdmin } from "@/lib/server/supabaseAdmin";
 import { normalizePhone } from "@/lib/server/phone";
 
 // GET  /api/v1/leads   ?updated_since=ISO &phone= &email= &external_ref= &q= &owner_email= &limit= &cursor=
@@ -64,6 +65,8 @@ export function POST(request: Request) {
       name,
       phone,
       email,
+      // A member who only sees their own leads owns what they add (as the row would otherwise be hidden from them).
+      ownerEmail: ctx.user && ctx.user.leadsScope !== "all" ? ctx.user.email : undefined,
       source: (update.source as string | undefined) ?? "API",
       fields: Object.fromEntries(Object.entries((update.fields ?? {}) as Record<string, string>)),
       tags: (update.tags as string[] | undefined) ?? [],
@@ -74,8 +77,8 @@ export function POST(request: Request) {
     if ("owner_email" in update) extra.owner_email = update.owner_email;
     if (Object.keys(extra).length) await ctx.db.from("contacts").update(extra).eq("id", contactId);
     await registerFieldNames(ctx.db, ctx.orgId, fieldNames);
-    after(() => sendPendingPushes(ctx.db));
-    if (created && runAutomations !== false) after(() => triggerAutomations(ctx.db, ctx.orgId, "new_contact", contactId, { source: "api" }));
+    after(() => sendPendingPushes(supabaseAdmin()));
+    if (created && runAutomations !== false) after(() => triggerAutomations(supabaseAdmin(), ctx.orgId, "new_contact", contactId, { source: "api" }));
     const { data: row } = await ctx.db.from("contacts").select("*").eq("id", contactId).single();
     const [lead] = await serializeLeads(ctx.db, ctx.orgId, [row]);
     return Response.json({ ...lead, created }, { status: created ? 201 : 200 });

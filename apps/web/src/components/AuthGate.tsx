@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { StoreProvider } from "@/lib/store";
+import { CONSENT_PATH, nextAfterLogin } from "@/lib/oauthClients";
 import { AppShell } from "./AppShell";
 
 function Gate({ children }: { children: React.ReactNode }) {
@@ -14,17 +15,22 @@ function Gate({ children }: { children: React.ReactNode }) {
   // Pages for leads and the public (booking, legal pages Meta links to): no login, no app chrome.
   const isPublicPage = pathname.startsWith("/book/") || pathname.startsWith("/d/") || pathname.startsWith("/s/") || pathname === "/privacy" || pathname === "/data-deletion";
 
+  // Connecting Claude: needs a signed-in member, but not the app around it.
+  const isConsentPage = pathname === CONSENT_PATH;
+
   useEffect(() => {
     if (loading || isPublicPage) return;
-    if (!session && !isLoginPage) router.replace("/login");
-    if (session && isLoginPage) router.replace("/");
-  }, [loading, session, isLoginPage, isPublicPage, router]);
+    if (!session && !isLoginPage) router.replace(isConsentPage ? `/login?next=${encodeURIComponent(CONSENT_PATH + window.location.search)}` : "/login");
+    if (session && isLoginPage) router.replace(nextAfterLogin(window.location.search) ?? "/");
+  }, [loading, session, isLoginPage, isPublicPage, isConsentPage, router]);
 
   if (isLoginPage || isPublicPage) return <>{children}</>;
 
   if (loading || !session) {
     return <div className="min-h-screen flex items-center justify-center text-sm text-neutral-400">טוען…</div>;
   }
+
+  if (isConsentPage) return <>{children}</>;
 
   if (!membership) {
     return (

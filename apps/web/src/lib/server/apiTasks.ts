@@ -1,6 +1,6 @@
 import "server-only";
 import type { Db } from "./supabaseAdmin";
-import { ApiError } from "./apiAuth";
+import { ApiError, type ApiUser } from "./apiAuth";
 
 // Shared by the /api/v1 task routes: how a task looks to an API client, and how a body is checked.
 
@@ -36,7 +36,12 @@ export const publicTask = (r: Row): PublicTask => ({
 const validDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T12:00:00Z`)) && new Date(`${s}T12:00:00Z`).toISOString().startsWith(s);
 
 // A team member by name or email → the name tasks are assigned by (the app stores the assignee as the member's display name).
-export async function memberName(db: Db, orgId: string, who: string): Promise<string> {
+// "me" is the signed-in member (only when Claude is connected with a personal login, not with an API key).
+export async function memberName(db: Db, orgId: string, who: string, user: ApiUser | null): Promise<string> {
+  if (who.trim().toLowerCase() === "me") {
+    if (user) return user.name;
+    throw new ApiError(400, "unknown_assignee", "assignee=me עובד רק בחיבור אישי, לא עם מפתח API");
+  }
   const { data } = await db.from("memberships").select("users(email, full_name)").eq("org_id", orgId);
   const want = who.trim().toLowerCase();
   for (const m of data ?? []) {
@@ -51,7 +56,7 @@ export async function memberName(db: Db, orgId: string, who: string): Promise<st
 const ALLOWED = ["title", "lead_id", "assignee", "due_date", "due_time", "done"];
 
 // Body → columns to write. Unknown keys are rejected; null clears (where a value may be empty).
-export async function taskChanges(db: Db, orgId: string, body: Record<string, unknown>, current?: Row): Promise<Row> {
+export async function taskChanges(db: Db, orgId: string, body: Record<string, unknown>, user: ApiUser | null, current?: Row): Promise<Row> {
   const unknown = Object.keys(body).filter((k) => !ALLOWED.includes(k));
   if (unknown.length) throw new ApiError(400, "unknown_field", `שדות לא מוכרים: ${unknown.join(", ")}`);
   const out: Row = {};
@@ -61,7 +66,7 @@ export async function taskChanges(db: Db, orgId: string, body: Record<string, un
     out.title = t;
   }
   if ("assignee" in body) {
-    out.assignee = body.assignee === null ? null : await memberName(db, orgId, String(body.assignee));
+    out.assignee = body.assignee === null ? null : await memberName(db, orgId, String(body.assignee), user);
   }
   if ("due_date" in body) {
     if (body.due_date !== null && (typeof body.due_date !== "string" || !validDay(body.due_date))) throw new ApiError(400, "invalid_field", "due_date חייב להיות YYYY-MM-DD");

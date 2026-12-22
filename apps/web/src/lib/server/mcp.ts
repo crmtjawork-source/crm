@@ -11,8 +11,8 @@ import { GET as whoAmI } from "@/app/api/v1/me/route";
 
 // MCP (Model Context Protocol) tools for the CRM — stage 1: read; stage 2: careful writes.
 //
-// Every tool calls the matching /api/v1 route handler in-process with the caller's own API key, so there is a
-// single source of truth: the same key permissions (leads / per-table read or write), rate limit, audit log,
+// Every tool calls the matching /api/v1 route handler in-process with the caller's own credentials (a team
+// member's OAuth token, or an API key), so there is a single source of truth: the same permissions (leads / per-table read or write), rate limit, audit log,
 // serialization and error messages as the public REST API. Nothing here reads the database directly.
 //
 // Write tools are marked readOnlyHint:false, so Claude clients ask the user before running them, and they also
@@ -80,7 +80,7 @@ function pick(args: Args, keys: string[]): Record<string, unknown> {
 
 const taskProps = {
   title: { type: "string", description: "מה לעשות" },
-  assignee: { type: "string", description: "שם או אימייל של איש צוות" },
+  assignee: { type: "string", description: "שם או אימייל של איש צוות, או me. במשימה חדשה בחיבור אישי ברירת המחדל היא המשתמש המחובר" },
   due_date: { type: "string", description: "תאריך יעד YYYY-MM-DD" },
   due_time: { type: "string", description: "שעה HH:MM (דורש due_date)" },
 };
@@ -96,9 +96,9 @@ const leadProps = {
 export const TOOLS: McpTool[] = [
   {
     name: "whoami",
-    description: "מי המפתח הזה ומה מותר לו: שם הארגון, הרשאת לידים והרשאות לכל טבלה. כדאי לקרוא ראשון.",
+    description: "מי מחובר ומה מותר לו: שם איש הצוות (או המפתח), הארגון, אילו לידים הוא רואה והרשאות לכל טבלה. כדאי לקרוא ראשון.",
     inputSchema: { type: "object", properties: {} },
-    annotations: READ("הרשאות המפתח"),
+    annotations: READ("מי מחובר"),
     run: (_a, auth) => call(whoAmI, "/api/v1/me", {}, auth),
   },
   {
@@ -153,7 +153,7 @@ export const TOOLS: McpTool[] = [
   },
   {
     name: "list_tables",
-    description: "הטבלאות הדינמיות ב-CRM (לקוחות, נכסים וכו') עם השדות שלהן, סוגי השדות ואפשרויות הבחירה. מחזיר רק טבלאות שלמפתח יש הרשאה אליהן.",
+    description: "הטבלאות הדינמיות ב-CRM (לקוחות, נכסים וכו') עם השדות שלהן, סוגי השדות ואפשרויות הבחירה. מחזיר רק טבלאות שיש אליהן הרשאה.",
     inputSchema: { type: "object", properties: {} },
     annotations: READ("רשימת טבלאות"),
     run: (_a, auth) => call(objectTypes, "/api/v1/objects", {}, auth),
@@ -211,12 +211,12 @@ export const TOOLS: McpTool[] = [
 
   {
     name: "list_tasks",
-    description: "משימות פתוחות (done=true לסגורות), מהקרובה למאוחרת. אפשר לסנן לפי ליד, איש צוות, או due_until (כולל באיחור). למשל 'מה יש לדוד היום': assignee + due_until=היום.",
+    description: "משימות פתוחות (done=true לסגורות), מהקרובה למאוחרת. אפשר לסנן לפי ליד, איש צוות, או due_until (כולל באיחור). assignee=me הוא המשתמש המחובר. למשל 'מה יש לי היום': assignee=me + due_until=היום.",
     inputSchema: {
       type: "object",
       properties: {
         lead_id: { type: "string" },
-        assignee: { type: "string", description: "שם או אימייל של איש צוות" },
+        assignee: { type: "string", description: "שם או אימייל של איש צוות, או me" },
         done: { type: "boolean", description: "true = משימות שבוצעו" },
         due_until: { type: "string", description: "YYYY-MM-DD, כולל — מחזיר גם משימות באיחור" },
         ...paging,
@@ -233,7 +233,7 @@ export const TOOLS: McpTool[] = [
   },
   {
     name: "add_note",
-    description: "מוסיף הערה לציר הזמן של ליד (מסומנת כנכתבה דרך המפתח). לא שולח כלום ללקוח.",
+    description: "מוסיף הערה לציר הזמן של ליד (מסומנת בשם מי שמחובר). לא שולח כלום ללקוח.",
     inputSchema: { type: "object", properties: { id: { type: "string", description: "מזהה הליד" }, text: { type: "string", description: "תוכן ההערה (עד 5000 תווים)" } }, required: ["id", "text"] },
     annotations: WRITE("הוספת הערה"),
     run: (a, auth) =>

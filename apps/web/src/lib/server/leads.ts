@@ -9,6 +9,8 @@ export type InboundLead = {
   name?: string;
   phone?: string;
   email?: string;
+  // Set on a new lead only.
+  ownerEmail?: string;
   fields?: Record<string, string>;
   attribution?: Record<string, string>;
   // Resolved (found or created) into contacts.campaign_id.
@@ -107,6 +109,7 @@ export async function upsertInboundLead(db: Db, orgId: string, input: InboundLea
         name: displayName,
         phone: lead.phone ?? null,
         email: lead.email ?? null,
+        ...(lead.ownerEmail ? { owner_email: lead.ownerEmail } : {}),
         source: lead.source,
         fields,
         tags: lead.tags ?? [],

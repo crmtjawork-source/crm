@@ -17,6 +17,15 @@ export type AuthedUser = {
   db: SupabaseClient;
 };
 
+// Read only after the auth server has verified the token.
+function isConnectedAppToken(token: string): boolean {
+  try {
+    return !!JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")).client_id;
+  } catch {
+    return true;
+  }
+}
+
 // The browser app keeps its Supabase session in localStorage (not cookies),
 // so API calls carry the access token as a Bearer header.
 export async function requireUser(request: Request): Promise<AuthedUser> {
@@ -30,6 +39,9 @@ export async function requireUser(request: Request): Promise<AuthedUser> {
   });
   const { data, error } = await db.auth.getUser(token);
   if (error || !data.user) throw new HttpError(401, "החיבור פג — יש להתחבר מחדש");
+  // A token issued to a connected app (Claude, through OAuth) carries client_id. Those only work on the MCP server
+  // and /api/v1, not on the app's internal routes (sending WhatsApp, settings, …).
+  if (isConnectedAppToken(token)) throw new HttpError(403, "אפליקציה מחוברת לא יכולה לבצע את הפעולה הזו");
   return { userId: data.user.id, db };
 }
 
