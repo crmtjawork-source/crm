@@ -6,6 +6,13 @@
 - כתובת: `https://<הדומיין>/api/mcp` (POST בלבד, בלי סשנים)
 - אימות: `Authorization: Bearer crm_…` (מפתח מהגדרות ← API; מפתח עם הרשאת **קריאה** מספיק לכלי הקריאה; כלי הכתיבה דורשים מפתח עם הרשאת **כתיבה**. מומלץ מפתח נפרד לכל עובד/כלי)
 
+## חיבור ב-claude.ai / אפליקציית Claude
+1. claude.ai/customize/connectors ← Add ← Add custom connector, ולהדביק את הכתובת.
+2. בכניסה לבחור **API key**, וב-Send as לבחור **Authorization: Bearer** ולהדביק את המפתח בלבד.
+   אם אין אפשרות API key: לבחור No sign-in, ותחת Request headers להוסיף `authorization` עם הערך `Bearer crm_…`.
+3. בחשבון Team/Enterprise רק Owner מוסיף (Organization settings ← Connectors), והמפתח משותף לכל מי שמשתמש במחבר.
+4. להחלפת מפתח: להסיר את המחבר ולהוסיף מחדש.
+
 ## חיבור ב-Claude Code
 ```bash
 claude mcp add --transport http crm https://<הדומיין>/api/mcp --header "Authorization: Bearer crm_…"
@@ -32,7 +39,7 @@ claude mcp add --transport http crm https://<הדומיין>/api/mcp --header "A
 
 נקודות הקצה החדשות ב-API: `GET/POST /api/v1/tasks`, `GET/PATCH /api/v1/tasks/{id}`, ופרמטר `run_automations:false` ב-`POST /api/v1/leads`.
 
-## מגבלות שלב 1
+## מגבלות
 - אין יומן/פגישות והסכמים, ואין העברת שלב של ליד. זה שלב 3.
-- אימות במפתח ולא ב-OAuth: חיבור דרך "מחברים מותאמים" ב-claude.ai דורש OAuth, ולכן שם זה יתחבר רק בשלב 3. Claude Code וכלי MCP שתומכים בכותרות עובדים כבר עכשיו.
+- אימות במפתח ולא ב-OAuth: כל מי שמשתמש באותו מחבר פועל עם אותו מפתח ואותן הרשאות. זהות אישית לכל עובד דורשת OAuth (שלב 3).
 - הקוד: `src/app/api/mcp/route.ts` (פרוטוקול) ו-`src/lib/server/mcp.ts` (הכלים; כל כלי קורא ל-route של `/api/v1` בתוך התהליך).
