@@ -1,17 +1,24 @@
 import "server-only";
-import { GET as leadsList } from "@/app/api/v1/leads/route";
-import { GET as leadGet } from "@/app/api/v1/leads/[id]/route";
-import { GET as leadNotes } from "@/app/api/v1/leads/[id]/notes/route";
+import { GET as leadsList, POST as leadCreate } from "@/app/api/v1/leads/route";
+import { GET as leadGet, PATCH as leadPatch } from "@/app/api/v1/leads/[id]/route";
+import { GET as leadNotes, POST as noteCreate } from "@/app/api/v1/leads/[id]/notes/route";
+import { GET as tasksList, POST as taskCreate } from "@/app/api/v1/tasks/route";
+import { PATCH as taskPatch } from "@/app/api/v1/tasks/[id]/route";
 import { GET as objectTypes } from "@/app/api/v1/objects/route";
 import { GET as recordsList } from "@/app/api/v1/objects/[typeId]/records/route";
-import { GET as recordGet } from "@/app/api/v1/objects/[typeId]/records/[id]/route";
+import { GET as recordGet, PATCH as recordPatch } from "@/app/api/v1/objects/[typeId]/records/[id]/route";
 import { GET as whoAmI } from "@/app/api/v1/me/route";
 
-// MCP (Model Context Protocol) tools for the CRM — stage 1: read only.
+// MCP (Model Context Protocol) tools for the CRM — stage 1: read; stage 2: careful writes.
 //
 // Every tool calls the matching /api/v1 route handler in-process with the caller's own API key, so there is a
-// single source of truth: the same key permissions (leads / per-table read), rate limit, serialization and
-// error messages as the public REST API. Nothing here reads the database directly.
+// single source of truth: the same key permissions (leads / per-table read or write), rate limit, audit log,
+// serialization and error messages as the public REST API. Nothing here reads the database directly.
+//
+// Write tools are marked readOnlyHint:false, so Claude clients ask the user before running them, and they also
+// need a key with write permission. Deliberately NOT exposed: deleting anything, sending messages to leads,
+// and moving a lead's deal between pipeline stages (that triggers client-facing automations and stage gates
+// that run in the browser today).
 
 type Args = Record<string, unknown>;
 type Handler = (request: Request, ctx: never) => Promise<Response> | Response;
@@ -20,7 +27,7 @@ export type McpTool = {
   name: string;
   description: string;
   inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] };
-  annotations: { title: string; readOnlyHint: true; openWorldHint: false };
+  annotations: { title: string; readOnlyHint: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint: false };
   run: (args: Args, auth: string) => Promise<Response>;
 };
 
@@ -31,10 +38,14 @@ function param(args: Args, key: string): string | undefined {
   return typeof v === "string" && v.trim() ? v.trim() : undefined;
 }
 
-function call(handler: Handler, path: string, query: Record<string, string | undefined>, auth: string, params?: Record<string, string>) {
+function call(handler: Handler, path: string, query: Record<string, string | undefined>, auth: string, params?: Record<string, string>, send?: { method: "POST" | "PATCH"; body: unknown }) {
   const url = new URL(path, ORIGIN);
   for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, v);
-  const request = new Request(url, { method: "GET", headers: { authorization: auth } });
+  const request = new Request(url, {
+    method: send?.method ?? "GET",
+    headers: { authorization: auth, ...(send ? { "content-type": "application/json" } : {}) },
+    body: send ? JSON.stringify(send.body) : undefined,
+  });
   const route = params ? { params: Promise.resolve(params) } : undefined;
   return Promise.resolve(handler(request, route as never));
 }
@@ -50,7 +61,37 @@ const paging = {
   cursor: { type: "string", description: "מזהה העמוד הבא — הערך next_cursor מהתשובה הקודמת" },
 };
 
-const READ = (title: string) => ({ title, readOnlyHint: true as const, openWorldHint: false as const });
+const READ = (title: string) => ({ title, readOnlyHint: true, openWorldHint: false as const });
+// Writes: never destructive unless it overwrites existing values (then say so).
+const WRITE = (title: string, o: { overwrites?: boolean; idempotent?: boolean } = {}) => ({
+  title,
+  readOnlyHint: false,
+  destructiveHint: !!o.overwrites,
+  idempotentHint: !!o.idempotent,
+  openWorldHint: false as const,
+});
+
+// Only the keys the model actually passed (so an omitted field is never sent as null / empty).
+function pick(args: Args, keys: string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) if (args[k] !== undefined) out[k] = args[k];
+  return out;
+}
+
+const taskProps = {
+  title: { type: "string", description: "מה לעשות" },
+  assignee: { type: "string", description: "שם או אימייל של איש צוות" },
+  due_date: { type: "string", description: "תאריך יעד YYYY-MM-DD" },
+  due_time: { type: "string", description: "שעה HH:MM (דורש due_date)" },
+};
+const leadProps = {
+  name: { type: "string" },
+  phone: { type: "string", description: "בכל פורמט; נשמר כ-05XXXXXXXX" },
+  email: { type: "string" },
+  add_tags: { type: "array", items: { type: "string" }, description: "תגיות להוסיף (בלי למחוק קיימות)" },
+  fields: { type: "object", description: "שדות מותאמים של הליד: שם→ערך (null מסיר שדה). ממוזג עם הקיימים", additionalProperties: true },
+  owner_email: { type: "string", description: "אימייל איש צוות שיהיה האחראי" },
+};
 
 export const TOOLS: McpTool[] = [
   {
@@ -165,6 +206,106 @@ export const TOOLS: McpTool[] = [
         {},
         auth,
         { typeId: param(a, "table") ?? "", id: param(a, "id") ?? "" }
+      ),
+  },
+
+  {
+    name: "list_tasks",
+    description: "משימות פתוחות (done=true לסגורות), מהקרובה למאוחרת. אפשר לסנן לפי ליד, איש צוות, או due_until (כולל באיחור). למשל 'מה יש לדוד היום': assignee + due_until=היום.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lead_id: { type: "string" },
+        assignee: { type: "string", description: "שם או אימייל של איש צוות" },
+        done: { type: "boolean", description: "true = משימות שבוצעו" },
+        due_until: { type: "string", description: "YYYY-MM-DD, כולל — מחזיר גם משימות באיחור" },
+        ...paging,
+      },
+    },
+    annotations: READ("רשימת משימות"),
+    run: (a, auth) =>
+      call(
+        tasksList,
+        "/api/v1/tasks",
+        { lead_id: param(a, "lead_id"), assignee: param(a, "assignee"), done: a.done === true ? "true" : undefined, due_until: param(a, "due_until"), limit: limitOf(a), cursor: param(a, "cursor") },
+        auth
+      ),
+  },
+  {
+    name: "add_note",
+    description: "מוסיף הערה לציר הזמן של ליד (מסומנת כנכתבה דרך המפתח). לא שולח כלום ללקוח.",
+    inputSchema: { type: "object", properties: { id: { type: "string", description: "מזהה הליד" }, text: { type: "string", description: "תוכן ההערה (עד 5000 תווים)" } }, required: ["id", "text"] },
+    annotations: WRITE("הוספת הערה"),
+    run: (a, auth) =>
+      call(noteCreate, `/api/v1/leads/${encodeURIComponent(param(a, "id") ?? "")}/notes`, {}, auth, { id: param(a, "id") ?? "" }, { method: "POST", body: { text: a.text } }),
+  },
+  {
+    name: "create_task",
+    description: "יוצר משימה, אופציונלית על ליד ועם אחראי ותאריך. לא שולח כלום ללקוח.",
+    inputSchema: { type: "object", properties: { lead_id: { type: "string", description: "מזהה הליד (אופציונלי)" }, ...taskProps }, required: ["title"] },
+    annotations: WRITE("יצירת משימה"),
+    run: (a, auth) => call(taskCreate, "/api/v1/tasks", {}, auth, undefined, { method: "POST", body: pick(a, ["title", "lead_id", "assignee", "due_date", "due_time"]) }),
+  },
+  {
+    name: "update_task",
+    description: "משנה משימה: לסמן כבוצעה (done=true), לדחות (due_date), להחליף אחראי או כותרת. null מנקה תאריך/שעה/אחראי.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "מזהה המשימה" }, done: { type: "boolean" }, ...taskProps },
+      required: ["id"],
+    },
+    annotations: WRITE("עדכון משימה", { overwrites: true, idempotent: true }),
+    run: (a, auth) =>
+      call(taskPatch, `/api/v1/tasks/${encodeURIComponent(param(a, "id") ?? "")}`, {}, auth, { id: param(a, "id") ?? "" }, { method: "PATCH", body: pick(a, ["title", "assignee", "due_date", "due_time", "done"]) }),
+  },
+  {
+    name: "create_lead",
+    description:
+      "יוצר ליד חדש (חובה לפחות שם, טלפון או אימייל). אם כבר קיים ליד עם אותו טלפון/אימייל — מעדכן אותו במקום ליצור כפילות (created=false). " +
+      "כמו ליד שנפתח ידנית: לא מפעיל את אוטומציית 'ליד חדש' ולכן לא נשלחת הודעה ללקוח. כדאי קודם לבדוק עם search_leads שהוא לא קיים.",
+    inputSchema: { type: "object", properties: { ...leadProps, tags: { type: "array", items: { type: "string" } }, source: { type: "string", description: "מקור הליד (ברירת מחדל: API)" } } },
+    annotations: WRITE("יצירת ליד"),
+    run: (a, auth) =>
+      call(leadCreate, "/api/v1/leads", {}, auth, undefined, {
+        method: "POST",
+        body: { ...pick(a, ["name", "phone", "email", "tags", "add_tags", "fields", "owner_email", "source"]), run_automations: false },
+      }),
+  },
+  {
+    name: "update_lead",
+    description:
+      "משנה פרטי ליד: שם, טלפון, אימייל, אחראי, שדות מותאמים (ממוזגים), הוספת תגיות. שימו לב: tags מחליף את כל התגיות — להוספה השתמשו ב-add_tags. אפשר לשנות רק מה שנשלח.",
+    inputSchema: { type: "object", properties: { id: { type: "string", description: "מזהה הליד" }, ...leadProps, tags: { type: "array", items: { type: "string" }, description: "מחליף את כל התגיות" } }, required: ["id"] },
+    annotations: WRITE("עדכון ליד", { overwrites: true, idempotent: true }),
+    run: (a, auth) =>
+      call(leadPatch, `/api/v1/leads/${encodeURIComponent(param(a, "id") ?? "")}`, {}, auth, { id: param(a, "id") ?? "" }, {
+        method: "PATCH",
+        body: pick(a, ["name", "phone", "email", "tags", "add_tags", "fields", "owner_email"]),
+      }),
+  },
+  {
+    name: "update_record",
+    description:
+      "משנה רשומה בטבלה (לקוח, נכס…): רק השדות שנשלחו ב-data, לפי מפתחות מ-list_tables (null מנקה שדה). כולל שדה השלב/הסטטוס של הטבלה — אם חסר משהו לפי דרישות השלב תוחזר שגיאה שמפרטת מה חסר.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        table: { type: "string", description: "שם הטבלה או מזהה" },
+        id: { type: "string", description: "מזהה הרשומה" },
+        data: { type: "object", description: "מפתח שדה → ערך חדש, למשל {\"f_a1b2c3\": \"בתהליך\"}", additionalProperties: true },
+        owner_email: { type: "string" },
+      },
+      required: ["table", "id", "data"],
+    },
+    annotations: WRITE("עדכון רשומה", { overwrites: true, idempotent: true }),
+    run: (a, auth) =>
+      call(
+        recordPatch,
+        `/api/v1/objects/${encodeURIComponent(param(a, "table") ?? "")}/records/${encodeURIComponent(param(a, "id") ?? "")}`,
+        {},
+        auth,
+        { typeId: param(a, "table") ?? "", id: param(a, "id") ?? "" },
+        { method: "PATCH", body: pick(a, ["data", "owner_email"]) }
       ),
   },
 ];

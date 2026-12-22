@@ -2,8 +2,9 @@ import { authenticate, ApiError } from "@/lib/server/apiAuth";
 import { TOOLS, toolByName, toolResult } from "@/lib/server/mcp";
 
 // MCP server (Streamable HTTP, stateless, JSON responses) — lets Claude (Cowork, claude.ai, Claude Code)
-// work with the CRM. Stage 1: read-only tools, authenticated with a normal CRM API key
-// (Authorization: Bearer crm_…), so the key's permissions decide what Claude can see.
+// work with the CRM. Read tools plus careful write tools (notes, tasks, lead / record updates), authenticated
+// with a normal CRM API key (Authorization: Bearer crm_…): the key's read / write permissions decide what Claude
+// can see and change.
 //
 //   claude mcp add --transport http crm https://<host>/api/mcp --header "Authorization: Bearer crm_…"
 
@@ -29,8 +30,10 @@ async function answer(msg: RpcRequest, auth: string): Promise<unknown | null> {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "crm", title: "CRM", version: "1.0.0" },
         instructions:
-          "גישת קריאה בלבד ל-CRM של הארגון: לידים, הערות וטבלאות דינמיות (לקוחות, נכסים). התחילו ב-whoami כדי לראות מה מותר, " +
-          "ו-list_tables כדי להכיר את הטבלאות והשדות. הנתונים בעברית; מספרי טלפון נשמרים בפורמט 05XXXXXXXX.",
+          "גישה ל-CRM של הארגון: לידים, הערות, משימות וטבלאות דינמיות (לקוחות, נכסים). התחילו ב-whoami כדי לראות מה מותר, " +
+          "ו-list_tables כדי להכיר את הטבלאות והשדות. הנתונים בעברית; מספרי טלפון נשמרים בפורמט 05XXXXXXXX. " +
+          "כלי הכתיבה משנים נתונים אמיתיים של עסק חי: לפני כתיבה ודאו עם המשתמש מה בדיוק ישונה, אל תיצרו לידים או משימות 'על ספק', " +
+          "ואל תנחשו מזהים — חפשו קודם. אין כלי מחיקה, שליחת הודעות ללידים או העברת עסקה בין שלבים.",
       });
     }
     case "ping":

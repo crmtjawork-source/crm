@@ -40,9 +40,12 @@ A lead: \`id, external_ref, name, phone, email, source, tags[], fields{} (custom
 A record: \`id, type_id, external_ref, title, data{<field key>: value}, owner_email, lead_id, created_at, updated_at\`. Field keys (like \`f_a1b2c3\`) come from \`GET /objects\`; use them, not the labels.
 
 ## Writing data (needs "write" permission)
-- \`POST /leads\` — body: \`name, phone, email, tags[], fields{}, owner_email, external_ref, source\` (at least name, phone or email). Matches an existing lead by \`external_ref\`, then phone, then email: if found it is updated (200), otherwise created (201). The response includes \`created: true|false\`. A new lead starts the business's "new lead" automations.
+- \`POST /leads\` — body: \`name, phone, email, tags[], fields{}, owner_email, external_ref, source\` (at least name, phone or email). Matches an existing lead by \`external_ref\`, then phone, then email: if found it is updated (200), otherwise created (201). The response includes \`created: true|false\`. A new lead starts the business's "new lead" automations, unless you send \`run_automations: false\` (for a lead added by hand rather than an incoming one).
 - \`PATCH /leads/{id}\` — any of: \`name, phone, email, tags\` (replaces the list), \`add_tags\`, \`fields\` (merged; a \`null\` value removes that field), \`owner_email\` (must be a team member; \`null\` unassigns), \`external_ref, source\`.
 - \`POST /leads/{id}/notes\` — \`{ "text": "…" }\` adds a note to the lead's timeline (marked with the key's name).
+- \`GET /tasks\` — open tasks (\`done=true\` for finished ones). Filters: \`lead_id\`, \`assignee\` (team member's name or email), \`due_until\` (YYYY-MM-DD, inclusive, so overdue tasks are included). Needs "leads" read.
+- \`POST /tasks\` — \`{ "title", "lead_id"?, "assignee"? (name or email of a team member), "due_date"? (YYYY-MM-DD), "due_time"? (HH:MM, needs due_date) }\`.
+- \`PATCH /tasks/{id}\` — any of \`title, assignee, due_date, due_time, done\` (\`null\` clears assignee / due date / time). Tasks follow the key's "leads" permission.
 - \`POST /objects/{table}/records\` — \`{ "data": {<field key>: value}, "owner_email"?, "lead_id"?, "external_ref"? }\`. Required fields must be present. An existing \`external_ref\` updates that record instead.
 - \`PATCH /objects/{table}/records/{id}\` — \`{ "data": {changed fields only; null clears a field}, "owner_email"?, "lead_id"?, "external_ref"? }\`.
 
@@ -93,6 +96,7 @@ export function openApiSpec(base: string) {
       owner_email: { type: ["string", "null"] },
       external_ref: { type: ["string", "null"] },
       source: { type: "string" },
+      run_automations: { type: "boolean", description: "POST only. false skips the \"new lead\" automations (a lead added by hand, not an incoming one)" },
     },
   };
   const recordInput = {
@@ -134,6 +138,7 @@ export function openApiSpec(base: string) {
             last_activity_at: { type: ["string", "null"] },
           },
         },
+        Task: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, lead_id: { type: ["string", "null"] }, lead_name: { type: ["string", "null"] }, assignee: { type: ["string", "null"] }, due_date: { type: ["string", "null"] }, due_time: { type: ["string", "null"] }, done: { type: "boolean" }, created_at: { type: "string" } } },
         Note: { type: "object", properties: { id: { type: "string" }, text: { type: "string" }, created_at: { type: "string" } } },
         Record: {
           type: "object",
@@ -170,6 +175,14 @@ export function openApiSpec(base: string) {
       "/leads/{id}/notes": {
         get: { operationId: "listLeadNotes", summary: "A lead's notes, newest first", parameters: [idParam, listParams[0], listParams[1]], responses: { "200": list("Note"), ...errors } },
         post: { operationId: "addLeadNote", summary: "Add a note to a lead", parameters: [idParam], requestBody: body({ type: "object", required: ["text"], properties: { text: { type: "string", maxLength: 5000 } } }), responses: { "201": ok("Note", "Created"), ...errors } },
+      },
+      "/tasks": {
+        get: { operationId: "listTasks", summary: "Open tasks (done=true for finished), soonest due first", parameters: [...listParams, { name: "lead_id", in: "query", schema: { type: "string" } }, { name: "assignee", in: "query", description: "Team member name or email", schema: { type: "string" } }, { name: "done", in: "query", schema: { type: "boolean" } }, { name: "due_until", in: "query", description: "YYYY-MM-DD, inclusive", schema: { type: "string" } }], responses: { "200": list("Task"), ...errors } },
+        post: { operationId: "createTask", summary: "Create a task", requestBody: body({ type: "object", required: ["title"], properties: { title: { type: "string" }, lead_id: { type: "string" }, assignee: { type: "string" }, due_date: { type: "string" }, due_time: { type: "string" } } }), responses: { "201": ok("Task", "Created"), ...errors } },
+      },
+      "/tasks/{id}": {
+        get: { operationId: "getTask", summary: "One task", parameters: [idParam], responses: { "200": ok("Task"), ...errors } },
+        patch: { operationId: "updateTask", summary: "Change a task (done, due date, assignee, title)", parameters: [idParam], requestBody: body({ type: "object", properties: { title: { type: "string" }, assignee: { type: ["string", "null"] }, due_date: { type: ["string", "null"] }, due_time: { type: ["string", "null"] }, done: { type: "boolean" } } }), responses: { "200": ok("Task"), ...errors } },
       },
       "/objects": { get: { operationId: "listTables", summary: "Custom tables this key can access, with their fields", responses: { "200": { description: "OK", content: { "application/json": { schema: { type: "object", properties: { data: { type: "array", items: { $ref: "#/components/schemas/Table" } } } } } } }, ...errors } } },
       "/objects/{table}/records": {

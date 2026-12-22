@@ -8,6 +8,7 @@ import { normalizePhone } from "@/lib/server/phone";
 
 // GET  /api/v1/leads   ?updated_since=ISO &phone= &email= &external_ref= &q= &owner_email= &limit= &cursor=
 // POST /api/v1/leads   create a lead, or update the one that matches (external_ref, then phone, then email)
+//                      run_automations:false skips the "new lead" automations (a lead an agent adds by hand, not an incoming one)
 
 export function GET(request: Request) {
   return handle(request, async (ctx) => {
@@ -37,7 +38,8 @@ export function GET(request: Request) {
 export function POST(request: Request) {
   return handle(request, async (ctx) => {
     requireLevel(leadsLevel(ctx.permissions), "write", "לידים");
-    const body = await readJson(request);
+    const { run_automations: runAutomations, ...body } = await readJson(request);
+    if (runAutomations !== undefined && typeof runAutomations !== "boolean") throw new ApiError(400, "invalid_field", "run_automations חייב להיות true/false");
     const { update, fieldNames } = await leadChanges(ctx.db, ctx.orgId, body);
     const name = typeof update.name === "string" ? update.name : undefined;
     const phone = update.phone as string | undefined;
@@ -73,7 +75,7 @@ export function POST(request: Request) {
     if (Object.keys(extra).length) await ctx.db.from("contacts").update(extra).eq("id", contactId);
     await registerFieldNames(ctx.db, ctx.orgId, fieldNames);
     after(() => sendPendingPushes(ctx.db));
-    if (created) after(() => triggerAutomations(ctx.db, ctx.orgId, "new_contact", contactId, { source: "api" }));
+    if (created && runAutomations !== false) after(() => triggerAutomations(ctx.db, ctx.orgId, "new_contact", contactId, { source: "api" }));
     const { data: row } = await ctx.db.from("contacts").select("*").eq("id", contactId).single();
     const [lead] = await serializeLeads(ctx.db, ctx.orgId, [row]);
     return Response.json({ ...lead, created }, { status: created ? 201 : 200 });
