@@ -71,7 +71,7 @@ export const publicRecord = (r: Row) => ({
   type_id: r.object_type_id,
   external_ref: r.external_ref ?? null,
   title: r.title,
-  data: r.data ?? {},
+  data: Object.fromEntries(Object.entries(r.data ?? {}).filter(([k]) => !k.startsWith("_"))), // "_" keys are the app's own
   owner_email: r.owner_email ?? null,
   lead_id: r.contact_id ?? null,
   created_at: r.created_at,

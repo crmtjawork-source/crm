@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { useStore } from "@/lib/store";
 import { confirmAction } from "@/lib/confirm";
 import { Sheet } from "@/components/ui/Sheet";
+import { parseReport, REPORT_KEY } from "@/lib/propertyReport";
 import type { CrmRecord, ObjectType } from "@/lib/types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -185,6 +186,12 @@ export function ShareSheet({ record, type, onClose, onWhatsApp }: { record: CrmR
           <section>
             <h3 className="text-sm font-semibold text-neutral-500 mb-1">אילו פרטים יוצגו</h3>
             <p className="text-[11px] text-neutral-400 mb-2">רק מה שמסומן יופיע בעמוד. סכומים כבויים כברירת מחדל.</p>
+            {parseReport(record.data) && (
+              <label className="flex items-center gap-2 text-sm font-medium mb-2">
+                <input type="checkbox" checked={keys.includes(REPORT_KEY)} onChange={() => setKeys((k) => toggle(k, REPORT_KEY))} />
+                דוח השקעה <span className="text-xs font-normal text-neutral-400">כולל מחיר, משכנתא, תזרים ותשואה</span>
+              </label>
+            )}
             <div className="grid sm:grid-cols-2 gap-1">
               {fields.map((f) => (
                 <label key={f.key} className="flex items-center gap-2 text-sm">

@@ -150,7 +150,7 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
 function ManualPicker({ label, placeholder, note, items, loading, query, setQuery, attachedId, busy, onPick }: { label: string; placeholder: string; note: string; items: CrmRecord[]; loading: boolean; query: string; setQuery: (q: string) => void; attachedId: string; busy: string; onPick: (o: CrmRecord) => void }) {
   const q = query.trim().toLowerCase();
   const results = useMemo(() => {
-    const hay = (r: CrmRecord) => `${r.title ?? ""} ${Object.values(r.data ?? {}).filter((v) => typeof v === "string" || typeof v === "number").join(" ")}`.toLowerCase();
+    const hay = (r: CrmRecord) => `${r.title ?? ""} ${Object.entries(r.data ?? {}).filter(([k]) => !k.startsWith("_")).map(([, v]) => v).filter((v) => typeof v === "string" || typeof v === "number").join(" ")}`.toLowerCase();
     const list = q ? items.filter((r) => hay(r).includes(q)) : items;
     return list.filter((r) => r.id !== attachedId).slice(0, q ? 30 : 15);
   }, [items, q, attachedId]);

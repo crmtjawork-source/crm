@@ -13,6 +13,7 @@ import { FieldValue } from "@/components/objects/FieldValue";
 import { FieldInput } from "@/components/objects/FieldInput";
 import { StatusPill } from "@/components/objects/StatusPill";
 import { MatchPanel } from "@/components/objects/MatchPanel";
+import { ReportPanel } from "@/components/objects/ReportPanel";
 import { normalizePhone } from "@/lib/phone";
 import { useMatchingConfig } from "@/lib/useMatchingConfig";
 import { NewRecordSheet } from "@/components/objects/NewRecordSheet";
@@ -206,6 +207,7 @@ export default function RecordPage() {
               </dl>
             </section>
           ))}
+          {!editing && <ReportPanel type={type} record={r} onChanged={setRecord} />}
           <MatchPanel type={type} record={r} onChanged={setRecord} />
           <RelatedRecords type={type} record={r} />
           {leadId && lead && <LeadDocuments contact={lead} />}

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/server/supabaseAdmin";
 import { getPublicShare } from "@/lib/server/shares";
 import { ShareGallery } from "@/components/share/ShareGallery";
+import { ShareReport } from "@/components/share/ShareReport";
 
 // Public page for a shared record (property / deal). No login: the token in
 // the link is the credential. Always fresh — unpublishing / expiry apply at once.
@@ -171,6 +172,8 @@ export default async function SharedRecordPage({ params }: PageProps<"/s/[token]
             </dl>
           </section>
         )}
+
+        {share.report && <ShareReport report={share.report} accent={accent} navy={navy} />}
 
         {share.texts.map((t, i) => (
           <section key={i} className="pt-12 max-w-3xl">

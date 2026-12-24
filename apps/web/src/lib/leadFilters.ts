@@ -70,6 +70,8 @@ export const OPS: Record<FieldKind, { op: FilterOp; label: string }[]> = {
     { op: "not_empty", label: "לא ריק" },
   ],
   text: [
+    { op: "in", label: "אחד מ" },
+    { op: "not_in", label: "לא אחד מ" },
     { op: "contains", label: "מכיל" },
     { op: "not_contains", label: "לא מכיל" },
     { op: "eq", label: "שווה ל" },
@@ -82,6 +84,11 @@ export const OPS: Record<FieldKind, { op: FilterOp; label: string }[]> = {
   ],
 };
 
+// The operators to offer: picking from a list only makes sense for a text
+// field whose answers repeat (a question on a lead form).
+export const opsFor = (field: AnyFilterField, current?: FilterOp) =>
+  field.kind === "text" && !field.options ? OPS.text.filter((o) => (o.op !== "in" && o.op !== "not_in") || o.op === current) : OPS[field.kind];
+
 const OUTCOMES = [
   { value: "won", label: "נסגרה עסקה" },
   { value: "lost", label: "לא נסגרה עסקה" },
@@ -90,6 +97,23 @@ const OUTCOMES = [
 
 const distinct = (values: (string | undefined)[]) =>
   [...new Set(values.filter((v): v is string => Boolean(v && v.trim())))].sort((a, b) => a.localeCompare(b)).map((v) => ({ value: v, label: v }));
+
+// The answers of a free-text field, when they are a short list that repeats
+// (Meta form questions arrive as text: "דירה_להשקעה").
+const MAX_CHOICES = 40;
+function repeatedAnswers(values: (string | undefined)[]) {
+  const seen = new Set<string>();
+  let filled = 0;
+  for (const raw of values) {
+    const v = raw?.trim();
+    if (!v) continue;
+    filled++;
+    seen.add(v);
+    if (seen.size > MAX_CHOICES || v.length > 120) return undefined;
+  }
+  if (!seen.size || filled < seen.size * 2) return undefined;
+  return [...seen].sort((a, b) => a.localeCompare(b, "he", { numeric: true })).map((v) => ({ value: v, label: v.replace(/_+/g, " ") }));
+}
 
 export function buildFilterFields({
   contacts,
@@ -175,7 +199,7 @@ export function buildFilterFields({
     } else if (f.type === "number" || f.type === "currency") fields.push({ key, label: f.label, group, kind: "number", get: raw });
     else if (f.type === "date" || f.type === "datetime") fields.push({ key, label: f.label, group, kind: "date", get: raw });
     else if (f.type === "checkbox") fields.push({ key, label: f.label, group, kind: "bool", get: raw });
-    else if (f.type !== "relation") fields.push({ key, label: f.label, group, kind: "text", get: raw });
+    else if (f.type !== "relation") fields.push({ key, label: f.label, group, kind: "text", options: f.type === "text" || f.type === "long_text" ? repeatedAnswers(contacts.map(raw)) : undefined, get: raw });
   }
   return fields;
 }
@@ -252,6 +276,8 @@ function test<T>(field: FilterField<T>, cond: FilterCond, record: T): boolean {
       return (!range[0] || t >= range[0].getTime()) && (!range[1] || t < range[1].getTime());
     }
     case "text": {
+      if (cond.op === "in") return list.some((x) => cond.values.includes(x.trim()));
+      if (cond.op === "not_in") return !list.some((x) => cond.values.includes(x.trim()));
       const hay = list.join(" ").toLowerCase();
       const needle = (cond.values[0] ?? "").trim().toLowerCase();
       if (cond.op === "contains") return hay.includes(needle);
@@ -282,8 +308,8 @@ const fmtDay = (s: string) => (s ? s.split("-").reverse().join("/") : "");
 export function describeCond(field: AnyFilterField | undefined, cond: FilterCond): string {
   if (!field) return "";
   const opLabel = OPS[field.kind].find((o) => o.op === cond.op)?.label ?? "";
-  if (field.kind === "enum" && (cond.op === "in" || cond.op === "not_in")) {
-    const names = cond.values.map((v) => field.options?.find((o) => o.value === v)?.label ?? v);
+  if (cond.op === "in" || cond.op === "not_in") {
+    const names = cond.values.map((v) => field.options?.find((o) => o.value === v)?.label ?? v.replace(/_+/g, " "));
     return `${field.label}${cond.op === "not_in" ? " לא" : ""}: ${names.join(", ")}`;
   }
   if (cond.op === "between") {

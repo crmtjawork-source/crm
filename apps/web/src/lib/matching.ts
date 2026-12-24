@@ -9,7 +9,7 @@ export type MatchingConfig = {
   clientTypeId?: string;
   formula: {
     ltv: number; // share of the asking price that is financed (0.75)
-    perUnit: number; // monthly payment per unit (525 ₪); the number of units = the loan divided by 10 until it is a single digit
+    perUnit: number; // monthly payment per unit (525 ₪); one unit per 100,000 of the loan
     tolerance: number; // how far above the client's capacity still counts (0.10)
   };
   property: {
@@ -60,11 +60,9 @@ const toNum = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-// Units of a loan: divide by 10 until the number is a single digit (750,000 → 7.5, 1,500,000 → 1.5, 75,000 → 7.5).
+// Units of a loan: one unit per 100,000 (750,000 → 7.5, 1,500,000 → 15, 75,000 → 0.75).
 export function loanUnits(loan: number): number {
-  let n = Math.abs(loan);
-  while (n >= 10) n /= 10;
-  return n;
+  return Math.abs(loan) / 100_000;
 }
 
 // Monthly financing cost of a property: price × LTV, reduced to units, each unit costing `perUnit`.

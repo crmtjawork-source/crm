@@ -2,6 +2,8 @@ import "server-only";
 import type { Db } from "./supabaseAdmin";
 import { formatValue, type FieldValue } from "@/lib/objects";
 import type { ObjectField } from "@/lib/types";
+import { normalizeConfig } from "@/lib/matching";
+import { computeReport, parseReport, REPORT_KEY, reportDefaults, type Report } from "@/lib/propertyReport";
 
 // Public (no login) side of shared record pages. The token is the only
 // credential, and ONLY what the share's allow-lists name is ever returned:
@@ -21,6 +23,7 @@ export type PublicShare = {
   intro: string | null;
   facts: { label: string; value: string; href?: string; type: string }[];
   texts: { label: string; value: string }[];
+  report: Report | null; // the investment report, when the share includes it
   images: { id: string; name: string; caption: string | null }[];
   documents: { id: string; name: string; mime: string | null; size: number | null }[];
   brand: { name: string; logoUrl?: string; accentColor?: string; secondaryColor?: string; phone?: string; contactName?: string };
@@ -67,8 +70,11 @@ export async function getPublicShare(db: Db, token: string, opts: { countView?: 
   const images = ordered.filter((f) => isImage(f.mime)).map((f) => ({ id: f.id, name: f.name, caption: f.caption ?? null }));
   const documents = ordered.filter((f) => !isImage(f.mime)).map((f) => ({ id: f.id, name: f.name, mime: f.mime ?? null, size: f.size ?? null }));
 
-  const { data: org } = await db.from("organizations").select("name, share_brand").eq("id", share.org_id).maybeSingle();
+  const { data: org } = await db.from("organizations").select("name, share_brand, matching_config").eq("id", share.org_id).maybeSingle();
   const b = (org?.share_brand ?? {}) as Row;
+  const matching = normalizeConfig(org?.matching_config);
+  const inputs = keys.has(REPORT_KEY) && matching.propertyTypeId === record.object_type_id ? parseReport(record.data ?? {}) : null;
+  const report = inputs ? computeReport(inputs, reportDefaults(matching, (fieldRows ?? []) as ObjectField[], record.data ?? {})) : null;
   const hex = (v: unknown) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v : undefined);
   const http = (v: unknown) => (typeof v === "string" && /^https:\/\//.test(v) ? v : undefined);
 
@@ -81,6 +87,7 @@ export async function getPublicShare(db: Db, token: string, opts: { countView?: 
     intro: (share.intro as string | null)?.trim() || null,
     facts,
     texts,
+    report,
     images,
     documents,
     brand: { name: org?.name ?? "", logoUrl: http(b.logoUrl), accentColor: hex(b.accentColor), secondaryColor: hex(b.secondaryColor), phone: typeof b.phone === "string" ? b.phone : undefined, contactName: typeof b.contactName === "string" ? b.contactName : undefined },

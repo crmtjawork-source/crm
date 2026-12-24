@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
-import { OPS, condComplete, type AnyFilterField as FilterField, type FilterCond, type FilterOp, type LeadFilter } from "@/lib/leadFilters";
+import { condComplete, opsFor, type AnyFilterField as FilterField, type FilterCond, type FilterOp, type LeadFilter } from "@/lib/leadFilters";
 
 const input = "px-2 py-1.5 text-sm rounded-lg border border-neutral-200 dark:border-neutral-800 bg-transparent";
 const NO_VALUE: FilterOp[] = ["empty", "not_empty", "is_true", "is_false", "today", "yesterday", "last_7", "last_30", "this_month", "last_month"];
@@ -15,12 +15,14 @@ export function LeadFilterPanel({
   filter,
   title = "סינון לידים",
   onApply,
+  onSaveTemplate,
   onClose,
 }: {
   fields: FilterField[];
   title?: string;
   filter: LeadFilter;
   onApply: (f: LeadFilter) => void;
+  onSaveTemplate: (f: LeadFilter) => void;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<LeadFilter>(() => (filter.conds.length ? filter : { ...filter, conds: [blank(fields[0])] }));
@@ -49,7 +51,7 @@ export function LeadFilterPanel({
                 {i > 0 && <span className="text-xs text-neutral-400 w-full">{draft.match === "all" ? "וגם" : "או"}</span>}
                 <select
                   value={cond.field}
-                  onChange={(e) => update(cond.id, { field: e.target.value, op: OPS[byKey.get(e.target.value)!.kind][0].op, values: [] })}
+                  onChange={(e) => update(cond.id, { field: e.target.value, op: opsFor(byKey.get(e.target.value)!)[0].op, values: [] })}
                   className={`${input} flex-1 min-w-40`}
                 >
                   {groups.map((g) => (
@@ -66,7 +68,7 @@ export function LeadFilterPanel({
                 </select>
                 {field && (
                   <select value={cond.op} onChange={(e) => update(cond.id, { op: e.target.value as FilterOp, values: [] })} className={input}>
-                    {OPS[field.kind].map((o) => (
+                    {opsFor(field, cond.op).map((o) => (
                       <option key={o.op} value={o.op}>
                         {o.label}
                       </option>
@@ -97,6 +99,13 @@ export function LeadFilterPanel({
           >
             הצגת תוצאות
           </button>
+          <button
+            onClick={() => onSaveTemplate(draft)}
+            disabled={!draft.conds.some((c) => condComplete(byKey.get(c.field), c))}
+            className="px-4 py-2 rounded-2xl bg-white dark:bg-neutral-900 border border-black/[.06] dark:border-white/10 shadow-sm text-sm disabled:opacity-40"
+          >
+            שמירה כתבנית
+          </button>
           <button onClick={() => onApply({ match: "all", conds: [] })} className="px-4 py-2 rounded-2xl bg-white dark:bg-neutral-900 border border-black/[.06] dark:border-white/10 shadow-sm text-sm">
             ניקוי הכל
           </button>
@@ -107,13 +116,15 @@ export function LeadFilterPanel({
 }
 
 function blank(field: FilterField): FilterCond {
-  return { id: newId(), field: field.key, op: OPS[field.kind][0].op, values: [] };
+  return { id: newId(), field: field.key, op: opsFor(field)[0].op, values: [] };
 }
 
 function ValueInput({ field, cond, onChange }: { field: FilterField; cond: FilterCond; onChange: (values: string[]) => void }) {
   const [q, setQ] = useState("");
-  if (field.kind === "enum") {
-    const options = field.options ?? [];
+  if (field.kind === "enum" || cond.op === "in" || cond.op === "not_in") {
+    // A chosen value no lead has any more still shows, so it can be unticked.
+    const known = field.options ?? [];
+    const options = [...known, ...cond.values.filter((v) => !known.some((o) => o.value === v)).map((v) => ({ value: v, label: v.replace(/_+/g, " ") }))];
     const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())) : options;
     const toggle = (v: string) => onChange(cond.values.includes(v) ? cond.values.filter((x) => x !== v) : [...cond.values, v]);
     if (!options.length) return <p className="text-xs text-neutral-400">אין ערכים לבחירה בשדה הזה.</p>;
