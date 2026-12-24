@@ -7,11 +7,14 @@ import Link from "next/link";
 import type { Pipeline, Opportunity, Contact } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { setLeadNav } from "@/lib/leadNav";
+import { stageOutcome } from "@/lib/stageOutcome";
 import { EditLeadSheet } from "@/components/leads/EditLeadSheet";
 import { needsAssignment, OwnerSelect } from "@/components/leads/OwnerSelect";
 import { StatusSelect } from "@/components/leads/StatusSelect";
 import { useStageMovePrompt } from "@/components/leads/StageMovePrompt";
 import { colorAt } from "@/components/ui/ColorChip";
+
+const CLOSED_SHOWN = 30;
 
 function CloseForm({ opp, onDone }: { opp: Opportunity; onDone: () => void }) {
   const { opportunities, setOpportunityStatus, lostReasons } = useStore();
@@ -132,7 +135,8 @@ function StageColumn({
   name,
   color,
   winProbability,
-  opportunities,
+  opportunities: inStage,
+  closedStage,
   contacts,
 }: {
   pipelineId: string;
@@ -141,15 +145,18 @@ function StageColumn({
   color: string;
   winProbability: number;
   opportunities: Opportunity[];
+  closedStage?: boolean;
   contacts: Contact[];
 }) {
+  // A closed stage keeps growing: draw only the latest, the rest are in the table.
+  const opportunities = closedStage ? inStage.slice(0, CLOSED_SHOWN) : inStage;
   const { renameStage, deleteStage, setStageColor, members, currentMemberId } = useStore();
   const canManage = members.find((m) => m.id === currentMemberId)?.role !== "agent";
   const { setNodeRef, isOver } = useDroppable({ id: stageId });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name);
   const [error, setError] = useState<string | null>(null);
-  const total = opportunities.reduce((sum, o) => sum + o.value, 0);
+  const total = inStage.reduce((sum, o) => sum + o.value, 0);
 
   function saveName() {
     setEditing(false);
@@ -202,7 +209,7 @@ function StageColumn({
           )}
         </div>
         <div className="text-xs text-neutral-500">
-          {opportunities.length} · ₪{total.toLocaleString("he-IL")}
+          {inStage.length} · ₪{total.toLocaleString("he-IL")}
         </div>
         {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
       </div>
@@ -216,6 +223,9 @@ function StageColumn({
             onOpen={() => setLeadNav(opportunities.map((x) => x.contactId))}
           />
         ))}
+        {opportunities.length < inStage.length && (
+          <p className="px-1 py-2 text-center text-xs text-neutral-500">ועוד {(inStage.length - opportunities.length).toLocaleString("he-IL")}. את כולן רואים בתצוגת טבלה.</p>
+        )}
       </div>
     </div>
   );
@@ -310,8 +320,10 @@ export function PipelineBoard({ pipeline, search = "", filter }: { pipeline: Pip
             name={stage.name}
             color={colorAt(stage.color, i)}
             winProbability={stage.winProbability}
+            closedStage={Boolean(stageOutcome(stage))}
+            // Open deals, and in a "closed" / "not closed" stage the deals that ended there.
             opportunities={opportunities.filter(
-              (o) => o.pipelineId === pipeline.id && o.stageId === stage.id && o.status === "open"
+              (o) => o.pipelineId === pipeline.id && o.stageId === stage.id && (o.status === "open" || o.status === stageOutcome(stage))
             )}
             contacts={contacts}
           />

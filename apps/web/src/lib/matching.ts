@@ -52,7 +52,7 @@ export function normalizeConfig(raw: unknown): MatchingConfig {
 }
 
 // Statuses a property can take, with the three the business asked for.
-export const MATCH_STATUS_LABELS = ["ממתין להצמדה", "בתהליך רכישה", "נמכר"];
+export const MATCH_STATUS_LABELS = ["ממתין להצמדה", "בתהליך לרכישה", "נרכש"];
 
 const toNum = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;

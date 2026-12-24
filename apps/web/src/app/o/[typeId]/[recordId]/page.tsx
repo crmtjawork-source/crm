@@ -19,6 +19,7 @@ import { NewRecordSheet } from "@/components/objects/NewRecordSheet";
 import { LeadCalls } from "@/components/leads/LeadCalls";
 import { RecordRequirements } from "@/components/objects/RecordRequirements";
 import { FilesSection } from "@/components/FilesSection";
+import { LeadDocuments } from "@/components/documents/LeadDocuments";
 import { ShareButton } from "@/components/share/ShareButton";
 import type { CrmRecord, ObjectField, ObjectType } from "@/lib/types";
 
@@ -105,6 +106,8 @@ export default function RecordPage() {
   if (record === "missing") return <p className="text-sm text-neutral-400">הרשומה לא נמצאה (אולי נמחקה).</p>;
   const r = record;
   const stage = stageField(type);
+  // The agreements signed as a lead stay with the person once they are a client.
+  const lead = leadId ? contacts.find((c) => c.id === leadId) : undefined;
 
   async function setStage(value: string) {
     if (!stage || r.data[stage.key] === value) return;
@@ -205,6 +208,7 @@ export default function RecordPage() {
           ))}
           <MatchPanel type={type} record={r} onChanged={setRecord} />
           <RelatedRecords type={type} record={r} />
+          {leadId && lead && <LeadDocuments contact={lead} />}
           <FilesSection recordId={r.id} />
           {leadId ? <LeadCalls contactId={leadId} /> : <LeadCalls recordId={r.id} />}
           {isAdmin && (

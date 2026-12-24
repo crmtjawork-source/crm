@@ -43,7 +43,8 @@ export default function ObjectListPage() {
     } catch {}
   };
   const [q, setQ] = useState("");
-  const [stageFilter, setStageFilter] = useState("");
+  // A dashboard status links here with ?status=<value>.
+  const [stageFilter, setStageFilter] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("status") ?? ""));
   const [ownerFilter, setOwnerFilter] = useState("");
   const [creating, setCreating] = useState(false);
   const [titles, setTitles] = useState<Record<string, string>>({});

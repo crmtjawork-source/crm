@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/Switch";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { colorAt } from "@/components/ui/ColorChip";
+import { stageOutcome } from "@/lib/stageOutcome";
 import type { Pipeline, Stage } from "@/lib/types";
 import { useStageGates, type GateDirection, type GateKind } from "@/lib/gates";
 
@@ -113,6 +114,7 @@ function StageRow({ pipeline, stage, index, count, isAdmin }: { pipeline: Pipeli
   const [error, setError] = useState("");
   const color = colorAt(stage.color, index);
   const linked = objectTypes.find((t) => t.id === stage.linkObjectTypeId);
+  const outcome = stageOutcome(stage);
 
   return (
     <li className="rounded-md bg-neutral-50 dark:bg-neutral-900 px-2 py-2">
@@ -162,6 +164,7 @@ function StageRow({ pipeline, stage, index, count, isAdmin }: { pipeline: Pipeli
       </div>
       <div className="flex items-center gap-2 mt-1.5 text-xs text-neutral-500 flex-wrap">
         <span>{count} עסקאות פתוחות</span>
+        {outcome && <span className={outcome === "won" ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}>{outcome === "won" ? "סיכוי 100%: עסקה שנכנסת לשלב נסגרת" : "עסקה שנכנסת לשלב מסומנת כלא נסגרה"}</span>}
         <label className="flex items-center gap-1">
           <Switch checked={Boolean(stage.asksLostReason)} disabled={!isAdmin} onChange={(v) => updateStage(pipeline.id, stage.id, { asksLostReason: v })} />
           לבקש סיבה כשהליד נכנס לשלב

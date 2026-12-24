@@ -3,11 +3,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
+import type { Member, Task } from "@/lib/types";
 
 const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
 // Google Calendar event colours in colorId order (1..11).
 const GOOGLE_EVENT_COLORS = ["#7986cb", "#33b679", "#8e24aa", "#e67c73", "#f6bf26", "#f4511e", "#039be5", "#616161", "#3f51b5", "#0b8043", "#d50000"];
+
+const TASKS_IN_LIST = 50;
+const byDue = (a: Task, b: Task) => `${a.dueDate} ${a.dueTime ?? "99"}`.localeCompare(`${b.dueDate} ${b.dueTime ?? "99"}`);
+// Tasks name their assignee; the colour is that member's calendar colour.
+const assigneeColor = (members: Member[], t: Task) => {
+  const c = t.assignee ? members.find((m) => m.name === t.assignee)?.calendarColor : undefined;
+  return c ? GOOGLE_EVENT_COLORS[c - 1] : undefined;
+};
 
 export default function CalendarPage() {
   const {
@@ -22,6 +31,7 @@ export default function CalendarPage() {
     setAppointmentTypeOwner,
     members,
     setAvailability,
+    tasks,
   } = useStore();
 
   const [view, setView] = useState<"month" | "list">("month");
@@ -43,6 +53,23 @@ export default function CalendarPage() {
   const [newTypeDuration, setNewTypeDuration] = useState("30");
 
   const sorted = [...appointments].sort((a, b) => a.startAt.localeCompare(b.startAt));
+  // Open tasks with a date sit on the calendar next to the meetings.
+  const [showTasks, setShowTasks] = useState(() => {
+    try {
+      return localStorage.getItem("crm-calendar-tasks") !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const toggleTasks = () => {
+    setShowTasks(!showTasks);
+    try {
+      localStorage.setItem("crm-calendar-tasks", showTasks ? "off" : "on");
+    } catch {
+      // not remembered
+    }
+  };
+  const datedTasks = showTasks ? tasks.filter((t) => !t.done && t.dueDate).sort(byDue) : [];
   const now = new Date().toISOString();
   const upcoming = sorted.filter((a) => a.endAt >= now);
   const past = sorted.filter((a) => a.endAt < now);
@@ -99,7 +126,11 @@ export default function CalendarPage() {
     <div className={`p-6 ${view === "month" ? "max-w-4xl" : "max-w-3xl"}`}>
       <div className="flex items-center justify-between mb-6 flex-wrap gap-2">
         <h1 className="text-xl font-bold">יומן</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className="flex items-center gap-1.5 text-sm me-1">
+            <input type="checkbox" checked={showTasks} onChange={toggleTasks} />
+            משימות ביומן
+          </label>
           <div className="flex rounded-lg border border-neutral-200 dark:border-neutral-800 overflow-hidden text-sm">
             <button
               onClick={() => setView("month")}
@@ -186,11 +217,31 @@ export default function CalendarPage() {
           monthCursor={monthCursor}
           setMonthCursor={setMonthCursor}
           appointments={appointments}
+          tasks={datedTasks}
           availability={availability}
           onSelectDay={openFormForDate}
         />
       ) : (
         <>
+          {showTasks && (
+            <section className="mb-8">
+              <h2 className="text-sm font-semibold text-neutral-500 mb-3">משימות פתוחות עם תאריך</h2>
+              {datedTasks.length === 0 ? (
+                <p className="text-sm text-neutral-400">אין משימות פתוחות עם תאריך.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {datedTasks.slice(0, TASKS_IN_LIST).map((t) => (
+                    <CalendarTaskRow key={t.id} task={t} showDate />
+                  ))}
+                </ul>
+              )}
+              {datedTasks.length > TASKS_IN_LIST && (
+                <Link href="/tasks" className="mt-2 inline-block text-xs text-tint hover:underline">
+                  ועוד {datedTasks.length - TASKS_IN_LIST} במסך המשימות
+                </Link>
+              )}
+            </section>
+          )}
           <section className="mb-8">
             <h2 className="text-sm font-semibold text-neutral-500 mb-3">פגישות קרובות</h2>
             {upcoming.length === 0 ? (
@@ -335,12 +386,14 @@ function MonthCalendar({
   monthCursor,
   setMonthCursor,
   appointments,
+  tasks,
   availability,
   onSelectDay,
 }: {
   monthCursor: Date;
   setMonthCursor: (d: Date) => void;
   appointments: { id: string; title: string; startAt: string; endAt: string; contactId?: string; ownerUserId?: string }[];
+  tasks: Task[];
   availability: { day: number }[];
   onSelectDay: (date: Date) => void;
 }) {
@@ -352,6 +405,9 @@ function MonthCalendar({
   };
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const today = new Date();
+  const tasksByDay = new Map<string, Task[]>();
+  for (const t of tasks) tasksByDay.set(t.dueDate!, [...(tasksByDay.get(t.dueDate!) ?? []), t]);
+  const tasksOn = (d: Date) => tasksByDay.get(d.toLocaleDateString("sv-SE")) ?? []; // yyyy-mm-dd, local time
 
   const year = monthCursor.getFullYear();
   const month = monthCursor.getMonth();
@@ -415,18 +471,21 @@ function MonthCalendar({
           </div>
         ))}
         {cells.map((date, i) => {
-          if (!date) return <div key={i} className="aspect-square" />;
+          if (!date) return <div key={i} className="md:aspect-square" />;
           const dayAppointments = appointments.filter((a) => sameDay(new Date(a.startAt), date));
           const isToday = sameDay(date, today);
           const isSelected = selectedDate && sameDay(date, selectedDate);
           const isAvailable = availability.some((r) => r.day === date.getDay());
           const shown = dayAppointments.slice(0, 2);
-          const extra = dayAppointments.length - shown.length;
+          // Meetings first; whatever room is left (up to three lines) goes to tasks.
+          const dayTasks = tasksOn(date);
+          const shownTasks = dayTasks.slice(0, 3 - shown.length);
+          const extra = dayAppointments.length - shown.length + dayTasks.length - shownTasks.length;
           return (
             <button
               key={i}
               onClick={() => setSelectedDate(date)}
-              className={`aspect-square min-h-16 rounded-md border p-1 text-start flex flex-col overflow-hidden ${
+              className={`min-w-0 min-h-20 md:aspect-square rounded-md border p-1 text-start flex flex-col overflow-hidden ${
                 isSelected
                   ? "border-neutral-900 dark:border-white"
                   : "border-neutral-200 dark:border-neutral-800"
@@ -451,6 +510,15 @@ function MonthCalendar({
                     {new Date(a.startAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })} {a.title}
                   </span>
                 ))}
+                {shownTasks.map((t) => {
+                  const color = assigneeColor(members, t);
+                  return (
+                    <span key={t.id} className="text-[10px] leading-tight px-1 py-0.5 truncate flex items-center gap-1">
+                      <span className="h-2 w-2 shrink-0 rounded-[3px] border-[1.5px]" style={{ borderColor: color ?? "#8e8e93", backgroundColor: color ? `${color}55` : undefined }} aria-hidden />
+                      <span className="truncate">{t.title}</span>
+                    </span>
+                  );
+                })}
                 {extra > 0 && <span className="text-[10px] text-neutral-400">+{extra} נוספות</span>}
               </div>
             </button>
@@ -471,6 +539,17 @@ function MonthCalendar({
               + פגישה ביום זה
             </button>
           </div>
+          {tasksOn(selectedDate).length > 0 && (
+            <>
+              <h4 className="text-xs font-semibold text-neutral-500 mb-2">משימות ({tasksOn(selectedDate).length})</h4>
+              <ul className="space-y-2 mb-4">
+                {tasksOn(selectedDate).map((t) => (
+                  <CalendarTaskRow key={t.id} task={t} />
+                ))}
+              </ul>
+              <h4 className="text-xs font-semibold text-neutral-500 mb-2">פגישות</h4>
+            </>
+          )}
           {selectedDayAppointments.length === 0 ? (
             <p className="text-sm text-neutral-400">אין פגישות ביום זה.</p>
           ) : (
@@ -483,6 +562,42 @@ function MonthCalendar({
         </div>
       )}
     </div>
+  );
+}
+
+// A task on the calendar, in its assignee's colour (set per person on the team page).
+function CalendarTaskRow({ task, showDate }: { task: Task; showDate?: boolean }) {
+  const { contacts, members, toggleTask } = useStore();
+  const contact = task.contactId ? contacts.find((c) => c.id === task.contactId) : undefined;
+  const color = assigneeColor(members, task);
+  const late = task.dueDate! < new Date().toLocaleDateString("sv-SE");
+  const day = showDate ? new Date(`${task.dueDate}T12:00:00`).toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" }) : "";
+  return (
+    <li
+      className="flex items-center gap-3 border border-neutral-200 dark:border-neutral-800 rounded-md px-4 py-2.5 text-sm border-s-4"
+      style={color ? { borderInlineStartColor: color, backgroundColor: `${color}1f` } : undefined}
+    >
+      <input type="checkbox" checked={task.done} onChange={() => toggleTask(task.id)} aria-label={`סימון "${task.title}" כבוצעה`} className="h-4 w-4 shrink-0" />
+      <div className="min-w-0">
+        <p className="font-medium">
+          {task.title}
+          {task.assignee && (
+            <span className={`ms-2 text-[11px] font-normal px-1.5 py-0.5 rounded-full align-middle ${color ? "text-white" : "bg-neutral-200 dark:bg-neutral-700"}`} style={color ? { backgroundColor: color } : undefined}>
+              {task.assignee}
+            </span>
+          )}
+        </p>
+        <p className={`text-xs ${late ? "text-red-500" : "text-neutral-500"}`}>
+          {[day, task.dueTime, late ? "באיחור" : ""].filter(Boolean).join(" · ")}
+          {contact && (
+            <Link href={`/contacts/${contact.id}`} className="text-neutral-500 hover:underline">
+              {day || task.dueTime || late ? " · " : ""}
+              {contact.name}
+            </Link>
+          )}
+        </p>
+      </div>
+    </li>
   );
 }
 

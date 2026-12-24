@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { colorAt } from "@/components/ui/ColorChip";
+import { stageOutcome } from "@/lib/stageOutcome";
 import type { Contact } from "@/lib/types";
 
 const OUTCOME = { won: "נסגרה עסקה", lost: "לא נסגרה עסקה", abandoned: "בוטלה עסקה" } as const;
@@ -20,6 +21,8 @@ export function LeadStageBar({ contact, afterMove }: { contact: Contact; afterMo
 
   async function go(stageId: string, index: number) {
     if (open && index === current) return;
+    // Already closed in exactly this stage — nothing to do.
+    if (!open && stageId === deal.stageId && stageOutcome(pipeline!.stages[index]) === deal.status) return;
     if (!open) await setOpportunityStatus(deal.id, "open");
     if (await moveOpportunity(deal.id, stageId)) afterMove?.(deal.id, stageId);
   }

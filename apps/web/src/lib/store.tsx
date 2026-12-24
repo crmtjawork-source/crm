@@ -5,6 +5,7 @@ import { supabase } from "./supabaseClient";
 import { toLocalPhone } from "./phone";
 import { apiPost } from "./api";
 import { missingGates, openGateDialog, parseGateError, type MissingGate } from "./gates";
+import { outcomePatch, stageOutcome } from "./stageOutcome";
 import type {
   LeadStatus,
   ScheduledMessage,
@@ -1213,9 +1214,10 @@ export function StoreProvider({
       if (existing.stageId !== o.stageId) await moveOpportunity(existing.id, o.stageId, { quiet: true });
       return existing;
     }
+    const entered = state.pipelines.find((p) => p.id === o.pipelineId)?.stages.find((st) => st.id === o.stageId);
     const { data, error } = await supabase
       .from("opportunities")
-      .insert({ org_id: orgId, contact_id: o.contactId, pipeline_id: o.pipelineId, stage_id: o.stageId, title: o.title, value: o.value })
+      .insert({ org_id: orgId, contact_id: o.contactId, pipeline_id: o.pipelineId, stage_id: o.stageId, title: o.title, value: o.value, ...outcomePatch(stageOutcome(entered), "open") })
       .select()
       .single();
     if (error?.code === "23505") {
@@ -1232,8 +1234,7 @@ export function StoreProvider({
     const opp = mapOpportunity(data);
     setState((s) => ({ ...s, opportunities: upsertById(s.opportunities, opp) }));
     // A deal entering a stage is a stage change too (same as moving into it).
-    const enteredName = state.pipelines.find((p) => p.id === o.pipelineId)?.stages.find((st) => st.id === o.stageId)?.name ?? "";
-    if (!(await waitsForMeeting(o.contactId, enteredName))) await runAutomations("stage_change", o.contactId, { pipelineId: o.pipelineId, stageId: o.stageId });
+    if (!(await waitsForMeeting(o.contactId, entered?.name ?? ""))) await runAutomations("stage_change", o.contactId, { pipelineId: o.pipelineId, stageId: o.stageId });
     return opp;
   };
 
@@ -1298,9 +1299,11 @@ export function StoreProvider({
       return false;
     }
     const pipeline = state.pipelines.find((p) => p.id === opp.pipelineId);
-    const stageName = pipeline?.stages.find((st) => st.id === stageId)?.name ?? stageId;
+    const target = pipeline?.stages.find((st) => st.id === stageId);
+    const stageName = target?.name ?? stageId;
 
-    const { data, error: moveError } = await supabase.from("opportunities").update({ stage_id: stageId }).eq("id", opportunityId).select().single();
+    // A "closed" / "not closed" stage closes the deal with it; any other stage opens it again.
+    const { data, error: moveError } = await supabase.from("opportunities").update({ stage_id: stageId, ...outcomePatch(stageOutcome(target), opp.status) }).eq("id", opportunityId).select().single();
     if (moveError) {
       const blocked = parseGateError(moveError.message);
       if (blocked?.length && !opts?.quiet) blockDialog(blocked);

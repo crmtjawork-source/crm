@@ -2,6 +2,7 @@
 
 import { useStore } from "@/lib/store";
 import { colorAt } from "@/components/ui/ColorChip";
+import { stageOutcome } from "@/lib/stageOutcome";
 import type { Contact, Opportunity } from "@/lib/types";
 
 const OUTCOME: Record<string, { label: string; color: string }> = {
@@ -32,6 +33,8 @@ export function StageSelect({ contact, deal, afterMove, large }: { contact: Cont
     if (!value || value.startsWith("outcome:") || (deal && value === current)) return;
     const [pipelineId, stageId] = value.split("|");
     if (deal) {
+      // Already closed in exactly this stage — nothing to do.
+      if (!open && stageId === deal.stageId && stageOutcome(dealPipeline?.stages.find((s) => s.id === stageId)) === deal.status) return;
       if (!open) await setOpportunityStatus(deal.id, "open");
       if (await moveOpportunity(deal.id, stageId)) afterMove?.(deal.id, stageId);
     } else {

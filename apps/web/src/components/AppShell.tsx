@@ -1,7 +1,7 @@
 "use client";
 
 import { AutomationDraft } from "@/components/leads/AutomationDraft";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -15,6 +15,7 @@ import { CallProvider } from "./calls/CallProvider";
 import { useAuth } from "@/lib/auth";
 import { GateDialog } from "@/components/leads/GateDialog";
 import { canSeeHref, effectiveRole, screenOf } from "@/lib/permissions";
+import { boardOf, NAV_BOARDS, type NavBoard } from "@/lib/navBoards";
 import { CalendarDays, CheckSquare, ClipboardList, FileText, Home, Kanban, Megaphone, MessageCircle, SlidersHorizontal, Table2, Menu, Users, Wallet, Zap, type LucideIcon } from "lucide-react";
 
 // Each section gets a rounded colour tile; the colours are the design's fixed palette.
@@ -121,13 +122,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setMenuOpen(false);
   }
 
+  // The work area whose screens the menu shows. Opening a screen of another area
+  // (a link, a notification) switches to it; shared screens keep the current one.
+  const [picked, setPicked] = useState<NavBoard>(() => {
+    try {
+      const saved = localStorage.getItem("crm-menu-board");
+      return NAV_BOARDS.find((b) => b.id === saved)?.id ?? "sales";
+    } catch {
+      return "sales";
+    }
+  });
+  const pathBoard = boardOf(screenOf(pathname));
+  const [seenBoard, setSeenBoard] = useState<{ path: string; board?: NavBoard }>({ path: "" });
+  if (seenBoard.path !== pathname) {
+    setSeenBoard({ path: pathname, board: pathBoard });
+    if (pathBoard && pathBoard !== picked) setPicked(pathBoard);
+  }
+  useEffect(() => {
+    try {
+      localStorage.setItem("crm-menu-board", picked);
+    } catch {
+      // not remembered
+    }
+  }, [picked]);
+
   // The business's own objects sit right after leads.
   const role = effectiveRole(currentMember, roles);
   // The leads list isn't in the menu — the pipeline table covers it (the
   // page itself stays reachable from the pipeline).
   const pipelineItem = NAV.find((i) => i.href === "/pipeline")!;
   const tableItem = (t: (typeof objectTypes)[number]) => ({ href: `/o/${t.id}`, label: `${t.icon ? `${t.icon} ` : ""}${t.name}` });
-  const visible = (item: { href: string }) => canSeeHref(role, item.href);
+  const allowed = (item: { href: string }) => canSeeHref(role, item.href);
+  // Only areas this person has something in; with a single one there is nothing to switch.
+  // (Personal WhatsApp is open to everyone, so on its own it doesn't make an area.)
+  const boards = NAV_BOARDS.filter((b) => [...NAV.filter((i) => i.href !== "/contacts" && i.href !== "/my-whatsapp"), ...objectTypes.map(tableItem)].some((i) => boardOf(i.href) === b.id && allowed(i)));
+  const board = boards.some((b) => b.id === picked) ? picked : boards[0]?.id;
+  const visible = (item: { href: string }) => {
+    const own = boardOf(item.href);
+    return allowed(item) && (!own || own === board || !boards.some((b) => b.id === own));
+  };
   // Custom tables: those in a category sit in a collapsible group, the rest stay loose.
   const groups = objectCategories
     .map((c) => ({ category: c, items: objectTypes.filter((t) => t.categoryId === c.id).map(tableItem).filter(visible) }))
@@ -166,6 +199,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         [0, 1, 2, 3, 4].map((i) => (
           <div key={i} className="h-9 rounded-md bg-neutral-100 dark:bg-neutral-900 animate-pulse" />
         ))}
+      {!loading && boards.length > 1 && (
+        <div role="group" aria-label="אזור עבודה" className="sticky top-0 z-10 mb-1 flex rounded-lg bg-neutral-200 dark:bg-neutral-800 p-0.5">
+          {boards.map((b) => (
+            <button
+              key={b.id}
+              onClick={() => setPicked(b.id)}
+              aria-pressed={b.id === board}
+              className={`flex-1 rounded-md min-h-8 text-[13px] font-medium transition-colors duration-150 ${b.id === board ? "bg-white dark:bg-neutral-600 shadow-sm" : "text-neutral-600 dark:text-neutral-400"}`}
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
+      )}
       {!loading && before.map((item) => link(item))}
       {!loading && groups.map(({ category, items }) => {
         const hasActive = items.some((i) => pathname.startsWith(i.href));

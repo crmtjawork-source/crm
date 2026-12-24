@@ -111,7 +111,7 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
         {!configured ? (
           <p className="text-xs text-neutral-400">ההתאמה עוד לא הוגדרה (מחיר, שכירות ויכולת תזרים). אפשר להגדיר ב־הגדרות ← התאמת לקוחות לנכסים.</p>
         ) : excluded ? (
-          <p className="text-xs text-neutral-500">הנכס בסטטוס שלא מוצע להתאמה (בתהליך רכישה / נמכר).</p>
+          <p className="text-xs text-neutral-500">הנכס בסטטוס שלא מוצע להתאמה (בתהליך לרכישה / נרכש).</p>
         ) : !suggestions || !others ? (
           <p className="text-xs text-neutral-400">טוען…</p>
         ) : suggestions.results.length === 0 ? (
@@ -124,11 +124,11 @@ export function MatchPanel({ type, record, onChanged }: { type: ObjectType; reco
           </ul>
         )}
         {suggestions && suggestions.results.length > 0 && suggestions.skipped > 0 && <p className="text-[11px] text-neutral-400">{suggestions.skipped} רשומות לא נבדקו כי חסרים בהן נתונים.</p>}
-        {suggestions && "excludedCount" in suggestions && suggestions.excludedCount > 0 && <p className="text-[11px] text-neutral-400">{suggestions.excludedCount} נכסים בתהליך רכישה / נמכרו ולא מוצעים.</p>}
+        {suggestions && "excludedCount" in suggestions && suggestions.excludedCount > 0 && <p className="text-[11px] text-neutral-400">{suggestions.excludedCount} נכסים בתהליך לרכישה או שנרכשו, ולא מוצעים.</p>}
         <ManualPicker
           label={role === "property" ? "כל הלקוחות הפנויים" : "כל הנכסים הפנויים להצמדה"}
           placeholder={role === "property" ? "חיפוש לקוח לפי שם או טלפון…" : "חיפוש נכס לפי שם, רחוב או עיר…"}
-          note={[hiddenTaken ? `${hiddenTaken} ${role === "property" ? "לקוחות" : "נכסים"} לא מוצגים כי כבר מוצמדים ל${role === "property" ? "נכס" : "לקוח"} אחר` : "", hiddenExcluded ? `${hiddenExcluded} נכסים בתהליך רכישה / נמכרו` : ""].filter(Boolean).join(" · ")}
+          note={[hiddenTaken ? `${hiddenTaken} ${role === "property" ? "לקוחות" : "נכסים"} לא מוצגים כי כבר מוצמדים ל${role === "property" ? "נכס" : "לקוח"} אחר` : "", hiddenExcluded ? `${hiddenExcluded} נכסים בתהליך לרכישה או שנרכשו` : ""].filter(Boolean).join(" · ")}
           items={available}
           loading={!others}
           query={query}

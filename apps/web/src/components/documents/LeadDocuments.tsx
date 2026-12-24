@@ -27,7 +27,7 @@ export function LeadDocuments({ contact }: { contact: Contact }) {
         </button>
       </div>
       {mine.length === 0 ? (
-        <p className="text-xs text-neutral-400">עוד לא נשלחו מסמכים לליד הזה.</p>
+        <p className="text-xs text-neutral-400">עוד לא נשלחו הצעות או הסכמים.</p>
       ) : (
         <ul className="space-y-1.5">
           {mine.map((d: CrmDocument) => (

@@ -1,3 +1,4 @@
+import { outcomePatch, stageOutcome } from "@/lib/stageOutcome";
 import "server-only";
 import type { Db } from "./supabaseAdmin";
 import { resolveChannel, sendToContact, type OutgoingContent } from "./whatsapp";
@@ -370,7 +371,7 @@ async function executeStep(
       return { entry: email ? `בעל הליד ← ${email}` : "הליד הוסר מבעלים", contact: data ?? contact };
     }
     case "move_stage": {
-      const { data: stage } = await db.from("stages").select("id, name, pipeline_id").eq("id", step.field_value).maybeSingle();
+      const { data: stage } = await db.from("stages").select("id, name, pipeline_id, win_probability, asks_lost_reason").eq("id", step.field_value).maybeSingle();
       if (!stage) return { entry: "❌ העברת שלב: השלב נמחק", contact };
       const { data: opp } = await db
         .from("opportunities")
@@ -381,10 +382,16 @@ async function executeStep(
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
+      const outcome = stageOutcome({ winProbability: Number(stage.win_probability), asksLostReason: Boolean(stage.asks_lost_reason) });
       if (!opp) {
-        await db.from("opportunities").insert({ org_id: automation.org_id, contact_id: contact.id, pipeline_id: stage.pipeline_id, stage_id: stage.id, title: contact.name, value: 0 });
+        // Already closed there (e.g. the lead signed a second document): don't open another deal.
+        if (outcome) {
+          const { data: done } = await db.from("opportunities").select("id").eq("contact_id", contact.id).eq("stage_id", stage.id).eq("status", outcome).limit(1);
+          if (done?.length) return { entry: `העסקה כבר בשלב "${stage.name}"`, contact };
+        }
+        await db.from("opportunities").insert({ org_id: automation.org_id, contact_id: contact.id, pipeline_id: stage.pipeline_id, stage_id: stage.id, title: contact.name, value: 0, ...outcomePatch(outcome, "open") });
       } else if (opp.stage_id !== stage.id) {
-        const { error } = await db.from("opportunities").update({ stage_id: stage.id }).eq("id", opp.id);
+        const { error } = await db.from("opportunities").update({ stage_id: stage.id, ...outcomePatch(outcome, "open") }).eq("id", opp.id);
         // A stage gate (required checklist items / documents) can refuse the move.
         if (error?.message.startsWith("stage_gate:")) {
           let missing = "";

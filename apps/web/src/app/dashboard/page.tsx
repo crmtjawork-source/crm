@@ -5,14 +5,19 @@ import { CheckCircle2, CircleDollarSign, Flag, TrendingUp, UserPlus, Users, XCir
 import { useStore } from "@/lib/store";
 import { colorAt } from "@/components/ui/ColorChip";
 import { needsAssignment } from "@/components/leads/OwnerSelect";
+import { OperationsSummary } from "@/components/OperationsSummary";
+import { effectiveRole } from "@/lib/permissions";
+import { stageOutcome } from "@/lib/stageOutcome";
 
 const card = "rounded-2xl bg-white dark:bg-neutral-900 border border-black/[.06] dark:border-white/10 shadow-sm";
 const ils = (n: number) => `₪${Math.round(n).toLocaleString("he-IL")}`;
 const dayKey = (d: Date) => d.toLocaleDateString("sv-SE"); // yyyy-mm-dd, local time
 
 export default function DashboardPage() {
-  const { contacts, opportunities, pipelines, tasks, members, currentMemberId, toggleTask } = useStore();
+  const { contacts, opportunities, pipelines, tasks, members, currentMemberId, roles, toggleTask } = useStore();
   const me = members.find((m) => m.id === currentMemberId);
+  // Someone with no access to leads gets the operations half only, not a page of zeros.
+  const seesSales = effectiveRole(me, roles)?.leadsScope !== "none";
   const today = dayKey(new Date());
 
   // Every deal counted once, whatever its outcome: this page summarises the whole sales pipeline, not just the open part.
@@ -77,10 +82,11 @@ export default function DashboardPage() {
         label: pipelines.length > 1 ? `${p.name} · ${stage.name}` : stage.name,
         color: colorAt(stage.color, i),
         count: deals.length,
+        closed: Boolean(stageOutcome(stage)),
         value: deals.reduce((s, o) => s + o.value, 0),
       };
     })
-  );
+  ).filter((s) => !s.closed || s.count > 0); // closed stages hold no open deals
   const maxStage = Math.max(1, ...stages.map((s) => s.count));
 
   // What needs attention: overdue first, then today.
@@ -103,6 +109,9 @@ export default function DashboardPage() {
         </p>
       </div>
 
+      {seesSales && (
+        <>
+      <h2 className="text-lg font-bold mb-3">מכירות</h2>
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
         <Stat icon={Users} color="#0a84ff" label="סה״כ לידים" value={contacts.length.toLocaleString("he-IL")} hint={`${opportunities.length.toLocaleString("he-IL")} עסקאות · ${newToday ? `${newToday} חדשים היום` : "אין חדשים היום"}`} />
         <Stat icon={CircleDollarSign} color="#ff9f0a" label="פתוחות" value={open.length.toLocaleString("he-IL")} hint={openValue ? `שווי ${ils(openValue)}` : `${pct(open.length, opportunities.length)} מהעסקאות`} />
@@ -139,8 +148,14 @@ export default function DashboardPage() {
           ))}
         </ul>
       </section>
+        </>
+      )}
+
+      <OperationsSummary />
 
       <div className="grid lg:grid-cols-5 gap-4">
+        {seesSales && (
+          <>
         <section className={`${card} p-5 lg:col-span-3`}>
           <h2 className="text-sm font-semibold text-neutral-500 mb-4">עסקאות פתוחות: כמה בכל שלב</h2>
           {stages.length === 0 ? (
@@ -182,6 +197,8 @@ export default function DashboardPage() {
 
         <SplitTable title="הלידים לפי מקור" first="מקור" rows={bySource} />
         <SplitTable title="הלידים לפי איש מכירות" first="בעלים" rows={byOwner} />
+          </>
+        )}
 
         <section className={`${card} p-5 lg:col-span-5`}>
           <div className="flex items-baseline justify-between mb-3">
